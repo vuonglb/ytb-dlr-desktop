@@ -1,4 +1,5 @@
 export type Platform = 'youtube' | 'tiktok' | 'other';
+export type ThemeMode = 'system' | 'light' | 'dark';
 export type DownloadMode = 'video' | 'audio';
 export type VideoFormat = 'mp4' | 'mkv';
 export type AudioFormat = 'mp3' | 'm4a';
@@ -118,7 +119,29 @@ export interface DetectSegmentsResult {
   usedMethod: UsedDetectMethod;
 }
 
-export type EqPreset = 'flat' | 'bass' | 'vocal' | 'acoustic';
+export type EqPreset =
+  | 'flat'
+  | 'acoustic'
+  | 'classical'
+  | 'dance'
+  | 'deep'
+  | 'electronic'
+  | 'hip-hop'
+  | 'increase-bass'
+  | 'increase-treble'
+  | 'increase-vocals'
+  | 'jazz'
+  | 'latin'
+  | 'loudness'
+  | 'lounge'
+  | 'piano'
+  | 'pop'
+  | 'r-and-b'
+  | 'reduce-bass'
+  | 'reduce-treble'
+  | 'rock'
+  | 'small-speakers'
+  | 'spoken-word';
 export type VolumeMode = 'normal' | 'boost-low' | 'boost-high' | 'soft' | 'normalize';
 export type VoiceFilterMode = 'none' | 'denoise' | 'karaoke' | 'radio' | 'underwater';
 
@@ -159,12 +182,15 @@ export interface JoinMp3Request {
 export interface YtDownloaderAPI {
   platform: string;
   getAppVersion: () => Promise<string>;
+  getTheme: () => Promise<ThemeMode>;
+  setTheme: (mode: ThemeMode) => Promise<ThemeMode>;
   getDefaultDir: () => Promise<string>;
+  getDefaultMusicDir: () => Promise<string>;
   checkDependencies: () => Promise<DependencyStatus>;
   updateYtDlp: () => Promise<YtDlpUpdateResult>;
   getProxy: () => Promise<string>;
   setProxy: (proxyUrl: string) => Promise<string>;
-  selectDirectory: () => Promise<string | null>;
+  selectDirectory: (defaultPath?: string) => Promise<string | null>;
   getVideoInfo: (url: string) => Promise<VideoInfo>;
   enqueueDownload: (request: DownloadRequest) => Promise<DownloadTask>;
   startDownloads: (taskIds: string[]) => Promise<void>;
@@ -172,12 +198,13 @@ export interface YtDownloaderAPI {
   setConcurrency: (value: number) => Promise<number>;
   getTasks: () => Promise<DownloadTask[]>;
   cancelDownload: (taskId: string) => Promise<void>;
+  renameDownload: (taskId: string, customFileName: string) => Promise<void>;
   retryDownload: (taskId: string) => Promise<void>;
   removeDownload: (taskId: string) => Promise<void>;
   clearFinished: () => Promise<void>;
   showInFinder: (filePath: string) => Promise<void>;
   openPath: (targetPath: string) => Promise<void>;
-  selectAudioFiles: (multi: boolean) => Promise<AudioFileInfo[]>;
+  selectAudioFiles: (multi: boolean, defaultPath?: string) => Promise<AudioFileInfo[]>;
   probeAudioFile: (filePath: string) => Promise<AudioFileInfo>;
   getAudioHistogram: (filePath: string, bars?: number) => Promise<number[]>;
   detectMp3Segments: (options: DetectSegmentsOptions) => Promise<DetectSegmentsResult>;

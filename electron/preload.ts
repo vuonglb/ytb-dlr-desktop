@@ -17,12 +17,17 @@ import type {
 const api = {
   platform: process.platform,
   getAppVersion: (): Promise<string> => ipcRenderer.invoke('app:get-version'),
+  getTheme: (): Promise<'system' | 'light' | 'dark'> => ipcRenderer.invoke('app:get-theme'),
+  setTheme: (mode: 'system' | 'light' | 'dark'): Promise<'system' | 'light' | 'dark'> =>
+    ipcRenderer.invoke('app:set-theme', mode),
   getDefaultDir: (): Promise<string> => ipcRenderer.invoke('app:get-default-dir'),
+  getDefaultMusicDir: (): Promise<string> => ipcRenderer.invoke('app:get-default-music-dir'),
   checkDependencies: (): Promise<DependencyStatus> => ipcRenderer.invoke('app:check-dependencies'),
   updateYtDlp: (): Promise<YtDlpUpdateResult> => ipcRenderer.invoke('app:update-yt-dlp'),
   getProxy: (): Promise<string> => ipcRenderer.invoke('app:get-proxy'),
   setProxy: (proxyUrl: string): Promise<string> => ipcRenderer.invoke('app:set-proxy', proxyUrl),
-  selectDirectory: (): Promise<string | null> => ipcRenderer.invoke('app:select-directory'),
+  selectDirectory: (defaultPath?: string): Promise<string | null> =>
+    ipcRenderer.invoke('app:select-directory', defaultPath),
   getVideoInfo: (url: string): Promise<VideoInfo> => ipcRenderer.invoke('video:get-info', url),
   enqueueDownload: (request: DownloadRequest): Promise<DownloadTask> =>
     ipcRenderer.invoke('download:enqueue', request),
@@ -33,14 +38,16 @@ const api = {
     ipcRenderer.invoke('download:set-concurrency', value),
   getTasks: (): Promise<DownloadTask[]> => ipcRenderer.invoke('download:get-tasks'),
   cancelDownload: (taskId: string): Promise<void> => ipcRenderer.invoke('download:cancel', taskId),
+  renameDownload: (taskId: string, customFileName: string): Promise<void> =>
+    ipcRenderer.invoke('download:rename', taskId, customFileName),
   retryDownload: (taskId: string): Promise<void> => ipcRenderer.invoke('download:retry', taskId),
   removeDownload: (taskId: string): Promise<void> => ipcRenderer.invoke('download:remove', taskId),
   clearFinished: (): Promise<void> => ipcRenderer.invoke('download:clear-finished'),
   showInFinder: (filePath: string): Promise<void> =>
     ipcRenderer.invoke('shell:show-in-finder', filePath),
   openPath: (targetPath: string): Promise<void> => ipcRenderer.invoke('shell:open-path', targetPath),
-  selectAudioFiles: (multi: boolean): Promise<AudioFileInfo[]> =>
-    ipcRenderer.invoke('audio:select-files', multi),
+  selectAudioFiles: (multi: boolean, defaultPath?: string): Promise<AudioFileInfo[]> =>
+    ipcRenderer.invoke('audio:select-files', multi, defaultPath),
   probeAudioFile: (filePath: string): Promise<AudioFileInfo> =>
     ipcRenderer.invoke('audio:probe', filePath),
   getAudioHistogram: (filePath: string, bars?: number): Promise<number[]> =>

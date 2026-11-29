@@ -9,6 +9,7 @@ import {
   EyeOff,
   FolderOpen,
   GitMerge,
+  Info,
   Loader2,
   Music,
   Pause,
@@ -32,11 +33,81 @@ import type {
   VolumeMode,
 } from '../types';
 
+const EQ_FREQUENCIES = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+
+const EQ_PRESET_GAINS: Record<EqPreset, number[]> = {
+  flat: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  acoustic: [5, 5, 4, 1, 2, 2, 3, 4, 3, 2],
+  classical: [5, 4, 3, 2, -2, -2, 0, 2, 3, 4],
+  dance: [4, 7, 5, 0, 2, 4, 5, 4, 3, 0],
+  deep: [5, 4, 2, 1, 3, 2, 1, -2, -3, -4],
+  electronic: [4.5, 4, 1.5, 0, -2, 2, 1, 1.5, 4, 5],
+  'hip-hop': [5, 4.5, 1.5, 3, -1, -1, 1.5, -1, 2, 3],
+  'increase-bass': [6, 5, 4, 2, 1, 0, 0, 0, 0, 0],
+  'increase-treble': [0, 0, 0, 0, 0, 1, 2, 4, 5, 6],
+  'increase-vocals': [-2, -3, -3, 1, 4, 4, 3, 2, 0, -2],
+  jazz: [4, 3, 1, 2, -2, -2, 0, 1, 3, 4],
+  latin: [4.5, 3, 0, 0, -2, -2, -2, 0, 3, 4.5],
+  loudness: [6, 4, 0, 0, -2, 0, -1, -5, 5, 1],
+  lounge: [-3, -1.5, 0, 1.5, 4, 1.5, 0, -1.5, 2, 1],
+  piano: [3, 2, 0, 3, 3, 1.5, 3.5, 4.5, 3, 3.5],
+  pop: [-1.5, -1, 0, 2, 4, 4, 2, 0, -1, -1.5],
+  'r-and-b': [3, 7, 5.5, 1.5, -2, -1.5, 2, 3, 3, 4],
+  'reduce-bass': [-6, -5, -4, -2, -1, 0, 0, 0, 0, 0],
+  'reduce-treble': [0, 0, 0, 0, 0, -1, -2, -4, -5, -6],
+  rock: [5, 4, 3, 1.5, -0.5, -1, 0.5, 2.5, 3.5, 4.5],
+  'small-speakers': [5.5, 4.5, 3.5, 2.5, 1, 0, -1, -2.5, -3.5, -4.5],
+  'spoken-word': [-3.5, -0.5, 0, 1, 3.5, 4.5, 4.5, 4, 2, 0],
+};
+
+const EQ_DESCRIPTIONS: Record<EqPreset, string> = {
+  flat: 'Giữ nguyên âm thanh gốc',
+  acoustic: 'Ấm áp, tôn tiếng đàn & nhạc cụ mộc',
+  classical: 'Cân bằng dải trầm - bổng cho nhạc giao hưởng',
+  dance: 'Bass dày & nhịp sôi động',
+  deep: 'Âm trầm sâu, dịu nhẹ dải cao',
+  electronic: 'Sắc nét dải trầm & dải cao cho nhạc điện tử',
+  'hip-hop': 'Nhấn bass & nhịp trống mạnh',
+  'increase-bass': 'Tăng cường âm trầm (Bass)',
+  'increase-treble': 'Tăng độ sáng & chi tiết dải cao (Treble)',
+  'increase-vocals': 'Làm nổi bật giọng hát (Vocal)',
+  jazz: 'Êm ái, giàu chi tiết nhạc cụ Jazz',
+  latin: 'Tươi sáng, rõ bộ gõ & bass sôi nổi',
+  loudness: 'Tăng cảm giác đầy đặn khi nghe âm lượng nhỏ',
+  lounge: 'Mềm mại, thư giãn, nhấn dải trung ấm',
+  piano: 'Tôn độ vang & độ trong của tiếng Piano',
+  pop: 'Nổi bật giọng hát & giai điệu nhạc Pop',
+  'r-and-b': 'Bass sâu, mượt mà cho nhạc R&B',
+  'reduce-bass': 'Giảm bớt tiếng bass ù/nặng',
+  'reduce-treble': 'Làm dịu dải cao gắt/chói tai',
+  rock: 'Mạnh mẽ tiếng guitar điện & trống',
+  'small-speakers': 'Bù bass cho loa nhỏ / loa laptop',
+  'spoken-word': 'Tối ưu độ rõ cho giọng nói / podcast',
+};
+
 const EQ_OPTIONS: Array<{ value: EqPreset; label: string }> = [
-  { value: 'flat', label: 'Gốc' },
-  { value: 'bass', label: 'Bass Boost' },
-  { value: 'vocal', label: 'Vocal' },
+  { value: 'flat', label: 'Flat (Gốc)' },
   { value: 'acoustic', label: 'Acoustic' },
+  { value: 'classical', label: 'Classical' },
+  { value: 'dance', label: 'Dance' },
+  { value: 'deep', label: 'Deep' },
+  { value: 'electronic', label: 'Electronic' },
+  { value: 'hip-hop', label: 'Hip-Hop' },
+  { value: 'increase-bass', label: 'Increase Bass' },
+  { value: 'increase-treble', label: 'Increase Treble' },
+  { value: 'increase-vocals', label: 'Increase Vocals' },
+  { value: 'jazz', label: 'Jazz' },
+  { value: 'latin', label: 'Latin' },
+  { value: 'loudness', label: 'Loudness' },
+  { value: 'lounge', label: 'Lounge' },
+  { value: 'piano', label: 'Piano' },
+  { value: 'pop', label: 'Pop' },
+  { value: 'r-and-b', label: 'R&B' },
+  { value: 'reduce-bass', label: 'Reduce Bass' },
+  { value: 'reduce-treble', label: 'Reduce Treble' },
+  { value: 'rock', label: 'Rock' },
+  { value: 'small-speakers', label: 'Small Speakers' },
+  { value: 'spoken-word', label: 'Spoken Word' },
 ];
 
 const FADE_OPTIONS: Array<{ value: number; label: string }> = [
@@ -70,9 +141,8 @@ const VOICE_FILTER_OPTIONS: Array<{ value: VoiceFilterMode; label: string }> = [
 ];
 
 interface SplitMp3TabProps {
-  outputDir: string;
+  defaultInputDir: string;
   hasFfmpeg: boolean;
-  onSelectDirectory: () => Promise<void>;
 }
 
 interface EditableSegment extends SuggestedSegment {
@@ -133,12 +203,20 @@ function cleanError(err: unknown, fallback: string): string {
   return stripped || fallback;
 }
 
-export default function SplitMp3Tab({
-  outputDir,
-  hasFfmpeg,
-  onSelectDirectory,
-}: SplitMp3TabProps) {
+export default function SplitMp3Tab({ defaultInputDir, hasFfmpeg }: SplitMp3TabProps) {
   const [audioFile, setAudioFile] = useState<AudioFileInfo | null>(null);
+  const [splitOutputDir, setSplitOutputDir] = useState<string>('');
+
+  useEffect(() => {
+    window.ytDownloader?.getDefaultMusicDir().then(setSplitOutputDir);
+  }, []);
+
+  const handleSelectSplitOutputDir = async () => {
+    const selected = await window.ytDownloader.selectDirectory(splitOutputDir || defaultInputDir);
+    if (selected) {
+      setSplitOutputDir(selected);
+    }
+  };
 
   // Audio playback state
   const [isPlaying, setIsPlaying] = useState(false);
@@ -174,6 +252,8 @@ export default function SplitMp3Tab({
   const [speed, setSpeed] = useState<number>(1);
   const [volumeMode, setVolumeMode] = useState<VolumeMode>('normal');
   const [voiceFilter, setVoiceFilter] = useState<VoiceFilterMode>('none');
+  const [showEffectTooltip, setShowEffectTooltip] = useState(false);
+  const [showMethodTooltip, setShowMethodTooltip] = useState(false);
 
   // Action feedback
   const [isSplitting, setIsSplitting] = useState(false);
@@ -185,18 +265,33 @@ export default function SplitMp3Tab({
     targetSegments: EditableSegment[];
     singleRowId: string | null;
   } | null>(null);
+  const [pendingMerge, setPendingMerge] = useState<{
+    index: number;
+    first: EditableSegment;
+    second: EditableSegment;
+    mergedName: string;
+  } | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const timelineRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<DragTarget | null>(null);
+  const mergeDialogRef = useRef<HTMLDialogElement | null>(null);
 
-  // Web Audio API graph refs
+  useEffect(() => {
+    const dlg = mergeDialogRef.current;
+    if (!dlg) return;
+    if (pendingMerge) {
+      if (!dlg.open) dlg.showModal();
+    } else if (dlg.open) {
+      dlg.close();
+    }
+  }, [pendingMerge]);
+
+  // Web Audio API graph refs (10-band EQ + voice filters + compressor + gain + analyser)
   const audioCtxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
-  const bassFilterRef = useRef<BiquadFilterNode | null>(null);
-  const midFilterRef = useRef<BiquadFilterNode | null>(null);
-  const trebleFilterRef = useRef<BiquadFilterNode | null>(null);
+  const eqFiltersRef = useRef<BiquadFilterNode[]>([]);
   const voiceHighpassRef = useRef<BiquadFilterNode | null>(null);
   const voiceLowpassRef = useRef<BiquadFilterNode | null>(null);
   const compressorRef = useRef<DynamicsCompressorNode | null>(null);
@@ -208,32 +303,17 @@ export default function SplitMp3Tab({
     volMode: VolumeMode,
     vFilter: VoiceFilterMode
   ) => {
-    const bass = bassFilterRef.current;
-    const mid = midFilterRef.current;
-    const treble = trebleFilterRef.current;
+    const eqNodes = eqFiltersRef.current;
     const hp = voiceHighpassRef.current;
     const lp = voiceLowpassRef.current;
     const comp = compressorRef.current;
     const gain = gainNodeRef.current;
-    if (!bass || !mid || !treble || !hp || !lp || !comp || !gain) return;
+    if (eqNodes.length !== EQ_FREQUENCIES.length || !hp || !lp || !comp || !gain) return;
 
-    // 1. EQ
-    if (preset === 'bass') {
-      bass.gain.value = 6;
-      mid.gain.value = 0;
-      treble.gain.value = 1.5;
-    } else if (preset === 'vocal') {
-      bass.gain.value = -3;
-      mid.gain.value = 4.5;
-      treble.gain.value = 2;
-    } else if (preset === 'acoustic') {
-      bass.gain.value = 2.5;
-      mid.gain.value = 1.5;
-      treble.gain.value = 3;
-    } else {
-      bass.gain.value = 0;
-      mid.gain.value = 0;
-      treble.gain.value = 0;
+    // 1. 10-band EQ
+    const gains = EQ_PRESET_GAINS[preset] || EQ_PRESET_GAINS.flat;
+    for (let i = 0; i < eqNodes.length; i++) {
+      eqNodes[i].gain.value = gains[i];
     }
 
     // 2. Voice & Noise filter preview
@@ -243,7 +323,11 @@ export default function SplitMp3Tab({
     } else if (vFilter === 'karaoke') {
       hp.frequency.value = 20;
       lp.frequency.value = 20000;
-      mid.gain.value = -9;
+      // Attenuate vocal midrange bands (500Hz - 4kHz) for live preview
+      eqNodes[4].gain.value -= 6;
+      eqNodes[5].gain.value -= 9;
+      eqNodes[6].gain.value -= 9;
+      eqNodes[7].gain.value -= 6;
     } else if (vFilter === 'radio') {
       hp.frequency.value = 320;
       lp.frequency.value = 3000;
@@ -296,18 +380,14 @@ export default function SplitMp3Tab({
     }
 
     const source = ctx.createMediaElementSource(el);
-    const bass = ctx.createBiquadFilter();
-    bass.type = 'lowshelf';
-    bass.frequency.value = 110;
-
-    const mid = ctx.createBiquadFilter();
-    mid.type = 'peaking';
-    mid.frequency.value = 2200;
-    mid.Q.value = 1.1;
-
-    const treble = ctx.createBiquadFilter();
-    treble.type = 'highshelf';
-    treble.frequency.value = 6500;
+    const eqNodes = EQ_FREQUENCIES.map((freq) => {
+      const node = ctx.createBiquadFilter();
+      node.type = 'peaking';
+      node.frequency.value = freq;
+      node.Q.value = 1.4;
+      node.gain.value = 0;
+      return node;
+    });
 
     const hp = ctx.createBiquadFilter();
     hp.type = 'highpass';
@@ -328,19 +408,19 @@ export default function SplitMp3Tab({
     analyser.fftSize = 128;
     analyser.smoothingTimeConstant = 0.8;
 
-    source.connect(bass);
-    bass.connect(mid);
-    mid.connect(treble);
-    treble.connect(hp);
+    let prevNode: AudioNode = source;
+    for (const node of eqNodes) {
+      prevNode.connect(node);
+      prevNode = node;
+    }
+    prevNode.connect(hp);
     hp.connect(lp);
     lp.connect(comp);
     comp.connect(gain);
     gain.connect(analyser);
     analyser.connect(ctx.destination);
 
-    bassFilterRef.current = bass;
-    midFilterRef.current = mid;
-    trebleFilterRef.current = treble;
+    eqFiltersRef.current = eqNodes;
     voiceHighpassRef.current = hp;
     voiceLowpassRef.current = lp;
     compressorRef.current = comp;
@@ -548,14 +628,39 @@ export default function SplitMp3Tab({
     }
   };
 
-  const setActiveRange = (nextStart: number, nextEnd: number) => {
+  const setActiveRange = (nextStart: number, nextEnd: number, syncEditingRow = false) => {
     const maxD = effectiveDuration;
     const clampedStart = Math.max(0, Math.min(nextStart, Math.max(0, nextEnd - 0.5)));
     const clampedEnd = Math.min(maxD, Math.max(nextEnd, clampedStart + 0.5));
-    setRangeStartSec(clampedStart);
-    setRangeEndSec(clampedEnd);
-    setRangeStartText(formatTime(clampedStart));
-    setRangeEndText(formatTime(clampedEnd));
+    const startVal = Number(clampedStart.toFixed(2));
+    const endVal = Number(clampedEnd.toFixed(2));
+    const startFmt = formatTime(startVal);
+    const endFmt = formatTime(endVal);
+    setRangeStartSec(startVal);
+    setRangeEndSec(endVal);
+    setRangeStartText(startFmt);
+    setRangeEndText(endFmt);
+
+    if (syncEditingRow && editingSegmentId) {
+      setSegments((prev) =>
+        prev.map((seg) =>
+          seg.id === editingSegmentId
+            ? {
+                ...seg,
+                start: startVal,
+                end: endVal,
+                startText: startFmt,
+                endText: endFmt,
+                duration: Number(Math.max(0, endVal - startVal).toFixed(2)),
+                savedPath: null,
+              }
+            : seg
+        )
+      );
+      if (isPlaying) {
+        stopAtRef.current = endVal;
+      }
+    }
   };
 
   const handleSelectFile = async () => {
@@ -563,7 +668,7 @@ export default function SplitMp3Tab({
     setExportedFiles([]);
     setPendingConflict(null);
     try {
-      const files = await window.ytDownloader.selectAudioFiles(false);
+      const files = await window.ytDownloader.selectAudioFiles(false, defaultInputDir);
       if (files.length === 0) return;
       const picked = files[0];
       setAudioFile(picked);
@@ -593,10 +698,10 @@ export default function SplitMp3Tab({
     const cur = audioRef.current?.currentTime ?? currentTime;
     if (target === 'start') {
       const nextEnd = cur >= rangeEndSec ? effectiveDuration : rangeEndSec;
-      setActiveRange(cur, nextEnd);
+      setActiveRange(cur, nextEnd, true);
     } else {
       const nextStart = cur <= rangeStartSec ? 0 : rangeStartSec;
-      setActiveRange(nextStart, cur);
+      setActiveRange(nextStart, cur, true);
     }
   };
 
@@ -723,10 +828,10 @@ export default function SplitMp3Tab({
     if (target.kind === 'playhead') {
       seekTo(sec, false);
     } else if (target.kind === 'range-start') {
-      setActiveRange(sec, rangeEndSec);
+      setActiveRange(sec, rangeEndSec, true);
       seekTo(sec, false);
     } else if (target.kind === 'range-end') {
-      setActiveRange(rangeStartSec, sec);
+      setActiveRange(rangeStartSec, sec, true);
       seekTo(sec, false);
     }
   };
@@ -747,7 +852,7 @@ export default function SplitMp3Tab({
     singleRowId: string | null,
     conflictMode: ConflictMode
   ) => {
-    if (!audioFile || !outputDir) return;
+    if (!audioFile || !splitOutputDir) return;
     if (singleRowId) {
       setExportingRowId(singleRowId);
     } else {
@@ -760,7 +865,7 @@ export default function SplitMp3Tab({
     try {
       const outputs = await window.ytDownloader.splitMp3Segments({
         filePath: audioFile.filePath,
-        outputDir,
+        outputDir: splitOutputDir,
         segments: targetSegments.map((seg) => ({
           name: seg.name,
           start: parseTime(seg.startText)!,
@@ -801,7 +906,7 @@ export default function SplitMp3Tab({
     targetSegments: EditableSegment[],
     singleRowId: string | null
   ) => {
-    if (!audioFile || !outputDir) return;
+    if (!audioFile || !splitOutputDir) return;
     for (const seg of targetSegments) {
       const s = parseTime(seg.startText);
       const e = parseTime(seg.endText);
@@ -815,7 +920,7 @@ export default function SplitMp3Tab({
     setPendingConflict(null);
 
     const existing = await window.ytDownloader.checkExistingMp3Files(
-      outputDir,
+      splitOutputDir,
       targetSegments.map((s) => s.name)
     );
 
@@ -898,19 +1003,93 @@ export default function SplitMp3Tab({
     }
   };
 
-  const handleMergeWithNext = (index: number) => {
+  const commitSegmentTimeEdit = (seg: EditableSegment, field: 'start' | 'end') => {
+    const parsedStart = parseTime(seg.startText);
+    const parsedEnd = parseTime(seg.endText);
+    const maxD = effectiveDuration;
+
+    let nextStart = parsedStart !== null ? parsedStart : seg.start;
+    let nextEnd = parsedEnd !== null ? parsedEnd : seg.end;
+
+    nextStart = Math.max(0, Math.min(nextStart, Math.max(0, maxD - 0.5)));
+    nextEnd = Math.max(0.5, Math.min(nextEnd, maxD));
+
+    if (field === 'start' && nextStart >= nextEnd - 0.2) {
+      nextEnd = Math.min(maxD, nextStart + 1);
+    } else if (field === 'end' && nextEnd <= nextStart + 0.2) {
+      nextStart = Math.max(0, nextEnd - 1);
+    }
+
+    const finalStart = Number(nextStart.toFixed(2));
+    const finalEnd = Number(nextEnd.toFixed(2));
+
+    setSegments((prev) =>
+      prev.map((item) =>
+        item.id === seg.id
+          ? {
+              ...item,
+              start: finalStart,
+              end: finalEnd,
+              startText: formatTime(finalStart),
+              endText: formatTime(finalEnd),
+              duration: Number(Math.max(0, finalEnd - finalStart).toFixed(2)),
+              savedPath: null,
+            }
+          : item
+      )
+    );
+
+    setEditingSegmentId(seg.id);
+    setActiveRange(finalStart, finalEnd);
+    setEqPreset(seg.eqPreset);
+    setFadeInSec(seg.fadeInSec);
+    setFadeOutSec(seg.fadeOutSec);
+    setSpeed(seg.speed);
+    setVolumeMode(seg.volumeMode);
+    setVoiceFilter(seg.voiceFilter);
+    applyEffectsToNodes(seg.eqPreset, seg.volumeMode, seg.voiceFilter);
+
+    if (field === 'start') {
+      seekTo(finalStart, true, finalEnd, seg.speed);
+    } else if (isPlaying) {
+      stopAtRef.current = finalEnd;
+    }
+  };
+
+  const handleRequestMergeWithNext = (index: number) => {
     if (index < 0 || index >= segments.length - 1) return;
+    const first = segments[index];
+    const second = segments[index + 1];
+    setPendingMerge({
+      index,
+      first,
+      second,
+      mergedName: first.name,
+    });
+  };
+
+  const handleConfirmMerge = () => {
+    if (!pendingMerge) return;
+    const { index, mergedName } = pendingMerge;
+    if (index < 0 || index >= segments.length - 1) {
+      setPendingMerge(null);
+      return;
+    }
     setSegments((prev) => {
+      if (index < 0 || index >= prev.length - 1) return prev;
       const curr = prev[index];
       const nextSeg = prev[index + 1];
       const merged: EditableSegment = {
         ...curr,
+        name: mergedName.trim() || curr.name,
         end: nextSeg.end,
         endText: nextSeg.endText,
         duration: Math.max(0, nextSeg.end - curr.start),
+        savedPath: null,
       };
       return [...prev.slice(0, index), merged, ...prev.slice(index + 2)];
     });
+    setPendingMerge(null);
   };
 
   const handleRemoveSegment = (id: string) => {
@@ -928,7 +1107,7 @@ export default function SplitMp3Tab({
   };
 
   const handleExportSelected = async () => {
-    if (!audioFile || !outputDir) return;
+    if (!audioFile || !splitOutputDir) return;
     const chosen = segments.filter((s) => s.selected);
     if (chosen.length === 0) {
       setErrorMsg('Hãy tick chọn ít nhất 1 đoạn trong bảng để xuất file.');
@@ -937,6 +1116,31 @@ export default function SplitMp3Tab({
     await requestExportWithCheck(chosen, null);
   };
 
+  const buildEffectSummary = (): { isActive: boolean; text: string } => {
+    const parts: string[] = [];
+    if (eqPreset !== 'flat') {
+      const label = EQ_OPTIONS.find((o) => o.value === eqPreset)?.label || eqPreset;
+      parts.push(`${label}: ${EQ_DESCRIPTIONS[eqPreset]}`);
+    }
+    if (volumeMode !== 'normal') {
+      const label = VOLUME_OPTIONS.find((o) => o.value === volumeMode)?.label;
+      if (label) parts.push(`Âm lượng ${label}`);
+    }
+    if (voiceFilter !== 'none') {
+      const label = VOICE_FILTER_OPTIONS.find((o) => o.value === voiceFilter)?.label;
+      if (label) parts.push(`Lọc: ${label}`);
+    }
+    if (fadeInSec > 0) parts.push(`Fade In ${fadeInSec}s`);
+    if (fadeOutSec > 0) parts.push(`Fade Out ${fadeOutSec}s`);
+    if (Math.abs(speed - 1) > 0.01) parts.push(`Tốc độ ${speed}x`);
+
+    if (parts.length === 0) {
+      return { isActive: false, text: 'Âm thanh gốc (cắt nhanh không giảm chất lượng)' };
+    }
+    return { isActive: true, text: parts.join(' • ') };
+  };
+
+  const effectSummary = buildEffectSummary();
   const selectedSegmentCount = segments.filter((s) => s.selected).length;
   const allSelected = segments.length > 0 && selectedSegmentCount === segments.length;
   const playheadPct = effectiveDuration > 0 ? (currentTime / effectiveDuration) * 100 : 0;
@@ -971,7 +1175,7 @@ export default function SplitMp3Tab({
               <span className="task-pill">{formatSize(audioFile.sizeBytes)}</span>
               <button
                 type="button"
-                className="btn btn-secondary btn-compact"
+                className="btn btn-primary btn-compact"
                 onClick={handleSelectFile}
                 disabled={!hasFfmpeg}
               >
@@ -1046,29 +1250,46 @@ export default function SplitMp3Tab({
                     <Play size={13} />
                     Nghe đoạn
                   </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-compact"
-                    onClick={handleConfirmRecordSegment}
-                    title={
-                      editingSegmentId
-                        ? 'Cập nhật lại điểm bắt đầu, kết thúc & hiệu ứng cho đoạn đang chọn'
-                        : 'Xác nhận và ghi dấu đoạn này xuống bảng bên dưới'
-                    }
-                  >
-                    {editingSegmentId ? (
-                      <>
-                        <Check size={14} />
-                        Cập nhật đoạn ({rangeStartText} → {rangeEndText})
-                      </>
-                    ) : (
-                      <>
-                        <BookmarkPlus size={14} />
-                        Ghi dấu ({rangeStartText} → {rangeEndText})
-                      </>
-                    )}
-                  </button>
-                  {editingSegmentId && (
+                  <div className="range-ref-inputs">
+                    <input
+                      type="text"
+                      className="text-input seg-time-input"
+                      value={rangeStartText}
+                      onChange={(e) => {
+                        setRangeStartText(e.target.value);
+                        const parsed = parseTime(e.target.value);
+                        if (parsed !== null && parsed < rangeEndSec) {
+                          setActiveRange(parsed, rangeEndSec, true);
+                        }
+                      }}
+                      title="Tinh chỉnh điểm bắt đầu"
+                    />
+                    <span className="seg-arrow">→</span>
+                    <input
+                      type="text"
+                      className="text-input seg-time-input"
+                      value={rangeEndText}
+                      onChange={(e) => {
+                        setRangeEndText(e.target.value);
+                        const parsed = parseTime(e.target.value);
+                        if (parsed !== null && parsed > rangeStartSec) {
+                          setActiveRange(rangeStartSec, Math.min(effectiveDuration, parsed), true);
+                        }
+                      }}
+                      title="Tinh chỉnh điểm kết thúc"
+                    />
+                  </div>
+                  {!editingSegmentId ? (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-compact"
+                      onClick={handleConfirmRecordSegment}
+                      title="Xác nhận và ghi dấu đoạn này xuống bảng bên dưới"
+                    >
+                      <BookmarkPlus size={14} />
+                      Ghi dấu ({rangeStartText} → {rangeEndText})
+                    </button>
+                  ) : (
                     <button
                       type="button"
                       className="btn-ghost"
@@ -1155,39 +1376,6 @@ export default function SplitMp3Tab({
                 <div className="timeline-playhead" style={{ left: `${playheadPct}%` }} />
               </div>
 
-              <div className="range-ref-row">
-                <span className="timeline-hint">
-                  Bấm vào thanh để nghe từ bất kỳ vị trí nào • Kéo 2 tay nắm đỏ rồi bấm <strong>Ghi dấu</strong> để lưu xuống bảng
-                </span>
-                <div className="range-ref-inputs">
-                  <input
-                    type="text"
-                    className="text-input seg-time-input"
-                    value={rangeStartText}
-                    onChange={(e) => {
-                      setRangeStartText(e.target.value);
-                      const parsed = parseTime(e.target.value);
-                      if (parsed !== null && parsed < rangeEndSec) setRangeStartSec(parsed);
-                    }}
-                    title="Tinh chỉnh điểm bắt đầu"
-                  />
-                  <span className="seg-arrow">→</span>
-                  <input
-                    type="text"
-                    className="text-input seg-time-input"
-                    value={rangeEndText}
-                    onChange={(e) => {
-                      setRangeEndText(e.target.value);
-                      const parsed = parseTime(e.target.value);
-                      if (parsed !== null && parsed > rangeStartSec) {
-                        setRangeEndSec(Math.min(effectiveDuration, parsed));
-                      }
-                    }}
-                    title="Tinh chỉnh điểm kết thúc"
-                  />
-                </div>
-              </div>
-
               <div className="effects-panel">
                 <canvas
                   ref={canvasRef}
@@ -1198,12 +1386,13 @@ export default function SplitMp3Tab({
                 <div className="effects-bar">
                   <div className="effects-title">
                     <Sliders size={13} />
-                    <span>Hiệu ứng (nghe thử & xuất file):</span>
+                    <span>Hiệu ứng âm thanh</span>
                   </div>
 
-                  <label className="effect-chip">
-                    <span>EQ</span>
+                  <div className="effect-chip">
+                    <label htmlFor="player-eq-select">EQ</label>
                     <select
+                      id="player-eq-select"
                       className="select-compact"
                       value={eqPreset}
                       onChange={(e) => {
@@ -1213,6 +1402,82 @@ export default function SplitMp3Tab({
                       }}
                     >
                       {EQ_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    <div
+                      className={`effect-info-wrap ${showEffectTooltip ? 'is-open' : ''}`}
+                      onMouseLeave={() => setShowEffectTooltip(false)}
+                    >
+                      <button
+                        type="button"
+                        className={`effect-info-btn ${effectSummary.isActive ? 'is-active' : ''}`}
+                        onClick={() => setShowEffectTooltip((prev) => !prev)}
+                        aria-label="Giải thích hiệu ứng âm thanh đang chọn"
+                        aria-expanded={showEffectTooltip}
+                      >
+                        <Info size={14} />
+                      </button>
+                      <div className="effect-info-popover" role="tooltip">
+                        {effectSummary.text}
+                      </div>
+                    </div>
+                  </div>
+
+                  <label className="effect-chip">
+                    <span>Âm lượng</span>
+                    <select
+                      className="select-compact"
+                      value={volumeMode}
+                      onChange={(e) => {
+                        const val = e.target.value as VolumeMode;
+                        setVolumeMode(val);
+                        if (editingSegmentId) updateSegment(editingSegmentId, { volumeMode: val });
+                      }}
+                    >
+                      {VOLUME_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="effect-chip">
+                    <span>Lọc âm</span>
+                    <select
+                      className="select-compact"
+                      value={voiceFilter}
+                      onChange={(e) => {
+                        const val = e.target.value as VoiceFilterMode;
+                        setVoiceFilter(val);
+                        if (editingSegmentId)
+                          updateSegment(editingSegmentId, { voiceFilter: val });
+                      }}
+                    >
+                      {VOICE_FILTER_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="effect-chip">
+                    <span>Tốc độ</span>
+                    <select
+                      className="select-compact"
+                      value={speed}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        setSpeed(val);
+                        if (editingSegmentId) updateSegment(editingSegmentId, { speed: val });
+                      }}
+                    >
+                      {SPEED_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
                           {opt.label}
                         </option>
@@ -1251,64 +1516,6 @@ export default function SplitMp3Tab({
                       }}
                     >
                       {FADE_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label className="effect-chip">
-                    <span>Tốc độ</span>
-                    <select
-                      className="select-compact"
-                      value={speed}
-                      onChange={(e) => {
-                        const val = Number(e.target.value);
-                        setSpeed(val);
-                        if (editingSegmentId) updateSegment(editingSegmentId, { speed: val });
-                      }}
-                    >
-                      {SPEED_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label className="effect-chip">
-                    <span>Âm lượng</span>
-                    <select
-                      className="select-compact"
-                      value={volumeMode}
-                      onChange={(e) => {
-                        const val = e.target.value as VolumeMode;
-                        setVolumeMode(val);
-                        if (editingSegmentId) updateSegment(editingSegmentId, { volumeMode: val });
-                      }}
-                    >
-                      {VOLUME_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label className="effect-chip">
-                    <span>Lọc âm</span>
-                    <select
-                      className="select-compact"
-                      value={voiceFilter}
-                      onChange={(e) => {
-                        const val = e.target.value as VoiceFilterMode;
-                        setVoiceFilter(val);
-                        if (editingSegmentId)
-                          updateSegment(editingSegmentId, { voiceFilter: val });
-                      }}
-                    >
-                      {VOICE_FILTER_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
                           {opt.label}
                         </option>
@@ -1417,7 +1624,7 @@ export default function SplitMp3Tab({
             <div className="download-action">
               <button
                 type="button"
-                className="btn btn-secondary"
+                className="btn btn-primary btn-compact"
                 onClick={handleDetectSongs}
                 disabled={isDetecting}
               >
@@ -1438,33 +1645,75 @@ export default function SplitMp3Tab({
 
           <div className="segments-block" style={{ marginTop: 16 }}>
             <div className="segments-toolbar">
-              <div className="queue-header-left">
+              <div className="queue-header-left segments-header-left">
                 <h3 className="queue-title">
                   Bảng các đoạn đã ghi dấu
                   <span className="queue-count">{segments.length}</span>
+                  {lastUsedMethod && (
+                    <div
+                      className={`effect-info-wrap ${showMethodTooltip ? 'is-open' : ''}`}
+                      onMouseLeave={() => setShowMethodTooltip(false)}
+                    >
+                      <button
+                        type="button"
+                        className="effect-info-btn is-active"
+                        onClick={() => setShowMethodTooltip((prev) => !prev)}
+                        aria-label="Nguồn gợi ý tách file"
+                        aria-expanded={showMethodTooltip}
+                      >
+                        <Info size={13} />
+                      </button>
+                      <div className="effect-info-popover" role="tooltip">
+                        Nguồn gợi ý: <strong>{getUsedMethodLabel(lastUsedMethod)}</strong>
+                      </div>
+                    </div>
+                  )}
                 </h3>
-                {lastUsedMethod && (
-                  <span className="task-pill">
-                    Nguồn gợi ý: {getUsedMethodLabel(lastUsedMethod)}
-                  </span>
-                )}
-                {segments.length > 0 && (
-                  <label className="checkbox-label select-all-label">
-                    <input
-                      type="checkbox"
-                      checked={allSelected}
-                      onChange={() =>
-                        setSegments((prev) =>
-                          prev.map((s) => ({ ...s, selected: !allSelected }))
-                        )
-                      }
-                    />
-                    <span>Chọn tất cả</span>
-                  </label>
-                )}
+
+                <div className="output-dir-inline">
+                  <span className="output-dir-label">Thư mục lưu:</span>
+                  <button
+                    type="button"
+                    className="folder-picker-field is-compact"
+                    onClick={handleSelectSplitOutputDir}
+                    title={`Bấm để đổi thư mục lưu (${splitOutputDir || 'Chưa chọn'})`}
+                  >
+                    <FolderOpen size={13} className="folder-picker-icon" />
+                    <span className="folder-picker-path">
+                      {splitOutputDir || 'Chọn thư mục lưu...'}
+                    </span>
+                    <span className="folder-picker-hint">Chọn…</span>
+                  </button>
+                </div>
               </div>
 
               <div className="segments-toolbar-actions">
+                {splitOutputDir && (
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    onClick={() => window.ytDownloader.openPath(splitOutputDir)}
+                  >
+                    Mở Finder
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  onClick={() => setShowAdvancedCols((prev) => !prev)}
+                  title={
+                    showAdvancedCols
+                      ? 'Ẩn các cột Fade In, Fade Out, Tốc độ'
+                      : 'Hiện các cột Fade In, Fade Out, Tốc độ'
+                  }
+                  aria-label={
+                    showAdvancedCols
+                      ? 'Ẩn các cột Fade In, Fade Out, Tốc độ'
+                      : 'Hiện các cột Fade In, Fade Out, Tốc độ'
+                  }
+                >
+                  {showAdvancedCols ? <EyeOff size={14} /> : <Eye size={14} />}
+                </button>
                 {segments.length > 0 && (
                   <>
                     <button
@@ -1491,51 +1740,12 @@ export default function SplitMp3Tab({
                       ) : (
                         <>
                           <Scissors size={14} />
-                          Xuất các đoạn đã chọn ({selectedSegmentCount})
+                          Xuất ({selectedSegmentCount})
                         </>
                       )}
                     </button>
                   </>
                 )}
-              </div>
-            </div>
-
-            <div className="output-dir-bar">
-              <FolderOpen size={14} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
-              <span className="output-dir-label">Thư mục lưu file sau khi cắt:</span>
-              <code className="output-dir-value" title={outputDir}>
-                {outputDir || 'Chưa chọn thư mục'}
-              </code>
-              <div className="output-dir-actions">
-                <button type="button" className="btn-ghost" onClick={onSelectDirectory}>
-                  Đổi thư mục
-                </button>
-                {outputDir && (
-                  <button
-                    type="button"
-                    className="btn-ghost"
-                    onClick={() => window.ytDownloader.openPath(outputDir)}
-                  >
-                    Mở Finder
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="btn-ghost"
-                  onClick={() => setShowAdvancedCols((prev) => !prev)}
-                  title={
-                    showAdvancedCols
-                      ? 'Ẩn các cột Fade In, Fade Out, Tốc độ'
-                      : 'Hiện các cột Fade In, Fade Out, Tốc độ'
-                  }
-                  aria-label={
-                    showAdvancedCols
-                      ? 'Ẩn các cột Fade In, Fade Out, Tốc độ'
-                      : 'Hiện các cột Fade In, Fade Out, Tốc độ'
-                  }
-                >
-                  {showAdvancedCols ? <EyeOff size={14} /> : <Eye size={14} />}
-                </button>
               </div>
             </div>
 
@@ -1549,13 +1759,26 @@ export default function SplitMp3Tab({
                 <table className="segments-table">
                   <thead>
                     <tr>
-                      <th style={{ width: 32 }}></th>
+                      <th style={{ width: 32 }}>
+                        <input
+                          type="checkbox"
+                          className="task-checkbox"
+                          checked={allSelected}
+                          onChange={() =>
+                            setSegments((prev) =>
+                              prev.map((s) => ({ ...s, selected: !allSelected }))
+                            )
+                          }
+                          title="Chọn / Bỏ chọn tất cả"
+                          aria-label="Chọn tất cả các đoạn"
+                        />
+                      </th>
                       <th style={{ width: 42 }}>Nghe</th>
                       <th style={{ minWidth: 180 }}>Tên file xuất (.mp3)</th>
                       <th style={{ width: 82 }}>Bắt đầu</th>
                       <th style={{ width: 82 }}>Kết thúc</th>
                       <th style={{ width: 68 }}>Độ dài</th>
-                      <th style={{ width: 102 }}>EQ</th>
+                      <th style={{ width: 124 }}>EQ</th>
                       {showAdvancedCols && (
                         <>
                           <th style={{ width: 86 }}>Fade In</th>
@@ -1602,11 +1825,21 @@ export default function SplitMp3Tab({
                             </button>
                           </td>
                           <td>
-                            <input
-                              type="text"
+                            <textarea
+                              rows={1}
                               className="text-input seg-name-input"
                               value={seg.name}
-                              onChange={(e) => updateSegment(seg.id, { name: e.target.value })}
+                              onChange={(e) =>
+                                updateSegment(seg.id, {
+                                  name: e.target.value.replace(/[\r\n]+/g, ' '),
+                                })
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  e.currentTarget.blur();
+                                }
+                              }}
                             />
                           </td>
                           <td>
@@ -1617,6 +1850,13 @@ export default function SplitMp3Tab({
                               onChange={(e) =>
                                 updateSegment(seg.id, { startText: e.target.value })
                               }
+                              onBlur={() => commitSegmentTimeEdit(seg, 'start')}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.currentTarget.blur();
+                                }
+                              }}
+                              title="Nhập mốc bắt đầu rồi nhấn Enter hoặc bấm ra ngoài để cập nhật & phát lại"
                             />
                           </td>
                           <td>
@@ -1627,6 +1867,13 @@ export default function SplitMp3Tab({
                               onChange={(e) =>
                                 updateSegment(seg.id, { endText: e.target.value })
                               }
+                              onBlur={() => commitSegmentTimeEdit(seg, 'end')}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.currentTarget.blur();
+                                }
+                              }}
+                              title="Nhập mốc kết thúc rồi nhấn Enter hoặc bấm ra ngoài để cập nhật"
                             />
                           </td>
                           <td>
@@ -1745,7 +1992,7 @@ export default function SplitMp3Tab({
                                   ? `Đã lưu (${seg.savedPath}) — bấm để lưu lại`
                                   : 'Tải / Lưu riêng đoạn này thành file MP3'
                               }
-                              disabled={exportingRowId === seg.id || isSplitting || !outputDir}
+                              disabled={exportingRowId === seg.id || isSplitting || !splitOutputDir}
                               onClick={() => handleExportSingleRow(seg)}
                             >
                               {exportingRowId === seg.id ? (
@@ -1758,8 +2005,8 @@ export default function SplitMp3Tab({
                               <button
                                 type="button"
                                 className="btn-ghost"
-                                title="Gộp với đoạn kế tiếp"
-                                onClick={() => handleMergeWithNext(idx)}
+                                title="Xem trước & gộp với đoạn kế tiếp"
+                                onClick={() => handleRequestMergeWithNext(idx)}
                               >
                                 <GitMerge size={14} />
                               </button>
@@ -1781,6 +2028,95 @@ export default function SplitMp3Tab({
               </div>
             )}
           </div>
+
+          <dialog
+            ref={mergeDialogRef}
+            className="merge-dialog"
+            aria-label="Xác nhận gộp 2 đoạn"
+            onClose={() => setPendingMerge(null)}
+            onClick={(e) => {
+              if (e.target === mergeDialogRef.current) {
+                setPendingMerge(null);
+              }
+            }}
+          >
+            {pendingMerge && (
+              <div className="merge-dialog-content">
+                <div className="merge-confirm-header">
+                  <GitMerge size={16} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+                  <strong>Xác nhận gộp 2 đoạn</strong>
+                  <span className="task-pill">
+                    {pendingMerge.first.startText} → {pendingMerge.second.endText} (
+                    {formatTime(Math.max(0, pendingMerge.second.end - pendingMerge.first.start))})
+                  </span>
+                </div>
+
+                <div className="merge-preview-items">
+                  <div className="merge-preview-row">
+                    <span className="merge-tag">Đoạn 1</span>
+                    <span className="merge-item-name" title={pendingMerge.first.name}>
+                      {pendingMerge.first.name}
+                    </span>
+                    <span className="task-pill">
+                      {pendingMerge.first.startText} → {pendingMerge.first.endText}
+                    </span>
+                  </div>
+                  <div className="merge-preview-row">
+                    <span className="merge-tag">Đoạn 2</span>
+                    <span className="merge-item-name" title={pendingMerge.second.name}>
+                      {pendingMerge.second.name}
+                    </span>
+                    <span className="task-pill">
+                      {pendingMerge.second.startText} → {pendingMerge.second.endText}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="control-group">
+                  <label className="control-label" htmlFor="merged-segment-name">
+                    Tên file sau khi gộp (.mp3)
+                  </label>
+                  <textarea
+                    id="merged-segment-name"
+                    rows={1}
+                    className="text-input seg-name-input"
+                    value={pendingMerge.mergedName}
+                    onChange={(e) =>
+                      setPendingMerge((prev) =>
+                        prev
+                          ? { ...prev, mergedName: e.target.value.replace(/[\r\n]+/g, ' ') }
+                          : null
+                      )
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleConfirmMerge();
+                      }
+                    }}
+                  />
+                </div>
+
+                <div className="merge-dialog-footer">
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    onClick={() => setPendingMerge(null)}
+                  >
+                    Huỷ
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-compact"
+                    onClick={handleConfirmMerge}
+                  >
+                    <Check size={14} />
+                    Xác nhận gộp
+                  </button>
+                </div>
+              </div>
+            )}
+          </dialog>
 
           {pendingConflict && (
             <div className="conflict-banner" role="alert">

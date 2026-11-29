@@ -649,7 +649,7 @@ export class DownloadManager {
       format: request.format,
       outputDir: request.outputDir,
       embedMetadata: request.embedMetadata ?? true,
-      embedArtwork: request.embedArtwork ?? true,
+      embedArtwork: request.embedArtwork ?? false,
       status: 'pending',
       stageText: '',
       progress: 0,
@@ -664,6 +664,26 @@ export class DownloadManager {
     this.tasks.unshift(task);
     this.emitUpdate();
     return { ...task };
+  }
+
+  public renameTask(taskId: string, customFileName: string): void {
+    const task = this.tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    if (
+      task.status !== 'pending' &&
+      task.status !== 'queued' &&
+      task.status !== 'error' &&
+      task.status !== 'cancelled'
+    ) {
+      return;
+    }
+
+    const trimmed = (customFileName || '').trim();
+    task.customFileName = trimmed;
+    if (trimmed) {
+      task.title = trimmed;
+    }
+    this.emitUpdate();
   }
 
   public startTasks(taskIds: string[]): void {

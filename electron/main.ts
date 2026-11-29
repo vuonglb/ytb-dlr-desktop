@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, protocol, shell } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -40,6 +40,47 @@ protocol.registerSchemesAsPrivileged([
 let mainWindow: BrowserWindow | null = null;
 let downloadManager: DownloadManager | null = null;
 
+type ThemeMode = 'system' | 'light' | 'dark';
+
+function getSettingsFilePath(): string {
+  return path.join(app.getPath('userData'), 'settings.json');
+}
+
+function loadThemeMode(): ThemeMode {
+  try {
+    const file = getSettingsFilePath();
+    if (!fs.existsSync(file)) return 'system';
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (raw.themeMode === 'light' || raw.themeMode === 'dark' || raw.themeMode === 'system') {
+      return raw.themeMode;
+    }
+  } catch {
+    // ignore
+  }
+  return 'system';
+}
+
+function saveThemeMode(mode: ThemeMode): ThemeMode {
+  const valid: ThemeMode = mode === 'light' || mode === 'dark' ? mode : 'system';
+  nativeTheme.themeSource = valid;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#0f1117' : '#f4f5f7');
+  }
+  try {
+    const file = getSettingsFilePath();
+    let current: Record<string, unknown> = {};
+    if (fs.existsSync(file)) {
+      current = JSON.parse(fs.readFileSync(file, 'utf8'));
+    }
+    current.themeMode = valid;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(current, null, 2), 'utf8');
+  } catch {
+    // ignore
+  }
+  return valid;
+}
+
 function createWindow(): void {
   const isMac = process.platform === 'darwin';
   mainWindow = new BrowserWindow({
@@ -56,7 +97,7 @@ function createWindow(): void {
       : {
           autoHideMenuBar: true,
         }),
-    backgroundColor: '#0f1117',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0f1117' : '#f4f5f7',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -87,8 +128,20 @@ function registerIpcHandlers(): void {
     return app.getPath('downloads') || path.join(os.homedir(), 'Downloads');
   });
 
+  ipcMain.handle('app:get-default-music-dir', () => {
+    return app.getPath('music') || path.join(os.homedir(), 'Music');
+  });
+
   ipcMain.handle('app:get-version', () => {
     return app.getVersion();
+  });
+
+  ipcMain.handle('app:get-theme', () => {
+    return loadThemeMode();
+  });
+
+  ipcMain.handle('app:set-theme', (_event, mode: ThemeMode) => {
+    return saveThemeMode(mode);
   });
 
   ipcMain.handle('app:check-dependencies', async () => {
@@ -107,9 +160,10 @@ function registerIpcHandlers(): void {
     return setProxy(proxyUrl);
   });
 
-  ipcMain.handle('app:select-directory', async () => {
+  ipcMain.handle('app:select-directory', async (_event, defaultPath?: string) => {
     if (!mainWindow) return null;
     const result = await dialog.showOpenDialog(mainWindow, {
+      defaultPath: defaultPath || undefined,
       properties: ['openDirectory', 'createDirectory'],
       title: 'Chọn thư mục lưu file',
     });
@@ -147,6 +201,10 @@ function registerIpcHandlers(): void {
     downloadManager!.cancelTask(taskId);
   });
 
+  ipcMain.handle('download:rename', (_event, taskId: string, customFileName: string) => {
+    downloadManager!.renameTask(taskId, customFileName);
+  });
+
   ipcMain.handle('download:retry', (_event, taskId: string) => {
     downloadManager!.retryTask(taskId);
   });
@@ -171,10 +229,12 @@ function registerIpcHandlers(): void {
     }
   });
 
-  ipcMain.handle('audio:select-files', async (_event, multi: boolean) => {
+  ipcMain.handle('audio:select-files', async (_event, multi: boolean, defaultPath?: string) => {
     if (!mainWindow) return [];
+    const fallbackDownloads = app.getPath('downloads') || path.join(os.homedir(), 'Downloads');
     const result = await dialog.showOpenDialog(mainWindow, {
       title: multi ? 'Chọn các file MP3 để ghép' : 'Chọn file MP3 để cắt',
+      defaultPath: defaultPath || fallbackDownloads,
       properties: multi ? ['openFile', 'multiSelections'] : ['openFile'],
       filters: [{ name: 'MP3 Audio', extensions: ['mp3'] }],
     });
@@ -273,6 +333,7 @@ app.whenReady().then(() => {
     ? path.join(process.resourcesPath, 'bin')
     : path.join(__dirname, '..', 'resources', 'bin');
   configureBinaryPaths(app.getPath('userData'), bundledBinDir);
+  nativeTheme.themeSource = loadThemeMode();
 
   registerIpcHandlers();
   createWindow();

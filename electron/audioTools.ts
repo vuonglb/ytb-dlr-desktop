@@ -38,7 +38,56 @@ export interface DetectSegmentsResult {
   usedMethod: UsedDetectMethod;
 }
 
-export type EqPreset = 'flat' | 'bass' | 'vocal' | 'acoustic';
+export type EqPreset =
+  | 'flat'
+  | 'acoustic'
+  | 'classical'
+  | 'dance'
+  | 'deep'
+  | 'electronic'
+  | 'hip-hop'
+  | 'increase-bass'
+  | 'increase-treble'
+  | 'increase-vocals'
+  | 'jazz'
+  | 'latin'
+  | 'loudness'
+  | 'lounge'
+  | 'piano'
+  | 'pop'
+  | 'r-and-b'
+  | 'reduce-bass'
+  | 'reduce-treble'
+  | 'rock'
+  | 'small-speakers'
+  | 'spoken-word';
+
+const EQ_FREQUENCIES = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+
+const EQ_PRESET_GAINS: Record<EqPreset, number[]> = {
+  flat: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  acoustic: [5, 5, 4, 1, 2, 2, 3, 4, 3, 2],
+  classical: [5, 4, 3, 2, -2, -2, 0, 2, 3, 4],
+  dance: [4, 7, 5, 0, 2, 4, 5, 4, 3, 0],
+  deep: [5, 4, 2, 1, 3, 2, 1, -2, -3, -4],
+  electronic: [4.5, 4, 1.5, 0, -2, 2, 1, 1.5, 4, 5],
+  'hip-hop': [5, 4.5, 1.5, 3, -1, -1, 1.5, -1, 2, 3],
+  'increase-bass': [6, 5, 4, 2, 1, 0, 0, 0, 0, 0],
+  'increase-treble': [0, 0, 0, 0, 0, 1, 2, 4, 5, 6],
+  'increase-vocals': [-2, -3, -3, 1, 4, 4, 3, 2, 0, -2],
+  jazz: [4, 3, 1, 2, -2, -2, 0, 1, 3, 4],
+  latin: [4.5, 3, 0, 0, -2, -2, -2, 0, 3, 4.5],
+  loudness: [6, 4, 0, 0, -2, 0, -1, -5, 5, 1],
+  lounge: [-3, -1.5, 0, 1.5, 4, 1.5, 0, -1.5, 2, 1],
+  piano: [3, 2, 0, 3, 3, 1.5, 3.5, 4.5, 3, 3.5],
+  pop: [-1.5, -1, 0, 2, 4, 4, 2, 0, -1, -1.5],
+  'r-and-b': [3, 7, 5.5, 1.5, -2, -1.5, 2, 3, 3, 4],
+  'reduce-bass': [-6, -5, -4, -2, -1, 0, 0, 0, 0, 0],
+  'reduce-treble': [0, 0, 0, 0, 0, -1, -2, -4, -5, -6],
+  rock: [5, 4, 3, 1.5, -0.5, -1, 0.5, 2.5, 3.5, 4.5],
+  'small-speakers': [5.5, 4.5, 3.5, 2.5, 1, 0, -1, -2.5, -3.5, -4.5],
+  'spoken-word': [-3.5, -0.5, 0, 1, 3.5, 4.5, 4.5, 4, 2, 0],
+};
 export type VolumeMode = 'normal' | 'boost-low' | 'boost-high' | 'soft' | 'normalize';
 export type VoiceFilterMode = 'none' | 'denoise' | 'karaoke' | 'radio' | 'underwater';
 
@@ -795,21 +844,15 @@ export async function splitMp3Segments(request: SplitSegmentsRequest): Promise<s
         filters.push('lowpass=f=500');
       }
 
-      // 2. EQ Presets
-      if (eqPreset === 'bass') {
-        filters.push('bass=g=6:f=110:w=0.6', 'treble=g=1.5:f=6000:w=0.6');
-      } else if (eqPreset === 'vocal') {
-        filters.push(
-          'bass=g=-3:f=120:w=0.6',
-          'equalizer=f=2400:t=q:w=1.2:g=4.5',
-          'treble=g=2:f=7000:w=0.6'
-        );
-      } else if (eqPreset === 'acoustic') {
-        filters.push(
-          'bass=g=2.5:f=120:w=0.6',
-          'equalizer=f=1200:t=q:w=1.0:g=1.5',
-          'treble=g=3:f=6500:w=0.6'
-        );
+      // 2. 10-Band EQ Presets (Apple Music / iTunes standard curves)
+      const eqGains = EQ_PRESET_GAINS[eqPreset];
+      if (eqGains) {
+        for (let b = 0; b < EQ_FREQUENCIES.length; b++) {
+          const g = eqGains[b];
+          if (g !== 0) {
+            filters.push(`equalizer=f=${EQ_FREQUENCIES[b]}:t=q:w=1.4:g=${g}`);
+          }
+        }
       }
 
       // 3. Volume & Normalization

@@ -9,11 +9,14 @@ import {
   Layers,
   Link2,
   Loader2,
+  Monitor,
+  Moon,
   Music,
   Play,
   RefreshCw,
   Scissors,
   Search,
+  Sun,
   Trash2,
   X,
   Youtube,
@@ -26,6 +29,7 @@ import type {
   DownloadMode,
   DownloadTask,
   Platform,
+  ThemeMode,
   VideoFormat,
   VideoInfo,
 } from './types';
@@ -107,6 +111,10 @@ function isSelectableTask(task: DownloadTask): boolean {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<'download' | 'split' | 'join'>('download');
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
+    const stored = window.localStorage.getItem('yt-theme');
+    return stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'system';
+  });
   const [appVersion, setAppVersion] = useState('');
   const [url, setUrl] = useState('');
   const [outputDir, setOutputDir] = useState('');
@@ -117,15 +125,15 @@ export default function App() {
   const [videoInfo, setVideoInfo] = useState<VideoInfo | null>(null);
 
   const [mode, setMode] = useState<DownloadMode>('audio');
-  const [customFileName, setCustomFileName] = useState('');
   const [videoQuality, setVideoQuality] = useState<string>('1080');
   const [videoFormat, setVideoFormat] = useState<VideoFormat>('mp4');
   const [audioQuality, setAudioQuality] = useState<string>('320');
   const [audioFormat, setAudioFormat] = useState<AudioFormat>('mp3');
   const [embedMetadata, setEmbedMetadata] = useState<boolean>(true);
-  const [embedArtwork, setEmbedArtwork] = useState<boolean>(true);
+  const [embedArtwork, setEmbedArtwork] = useState<boolean>(false);
 
   const [tasks, setTasks] = useState<DownloadTask[]>([]);
+  const [taskNameDrafts, setTaskNameDrafts] = useState<Record<string, string>>({});
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [concurrency, setConcurrency] = useState<number>(2);
   const [liveAnnouncement, setLiveAnnouncement] = useState('');
@@ -141,10 +149,16 @@ export default function App() {
   const urlInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    document.documentElement.dataset.theme = themeMode;
+    window.localStorage.setItem('yt-theme', themeMode);
+  }, [themeMode]);
+
+  useEffect(() => {
     const api = window.ytDownloader;
     if (!api) return;
 
     api.getAppVersion().then(setAppVersion);
+    api.getTheme().then(setThemeMode);
     api.getDefaultDir().then(setOutputDir);
     api.checkDependencies().then(setDeps);
     api.getTasks().then(setTasks);
@@ -188,7 +202,6 @@ export default function App() {
     try {
       const info = await window.ytDownloader.getVideoInfo(trimmed);
       setVideoInfo(info);
-      setCustomFileName(info.title);
       if (info.platform === 'tiktok') {
         setVideoQuality('best');
       } else if (info.availableHeights.length > 0) {
@@ -208,7 +221,7 @@ export default function App() {
   };
 
   const handleSelectDirectory = async () => {
-    const selected = await window.ytDownloader.selectDirectory();
+    const selected = await window.ytDownloader.selectDirectory(outputDir);
     if (selected) {
       setOutputDir(selected);
     }
@@ -217,15 +230,11 @@ export default function App() {
   const handleEnqueue = async () => {
     if (!videoInfo || !outputDir) return;
 
-    const trimmedCustomName = customFileName.trim();
-    const isCustom =
-      trimmedCustomName.length > 0 && trimmedCustomName !== videoInfo.title.trim();
-
     const created = await window.ytDownloader.enqueueDownload({
       url: videoInfo.url,
       platform: videoInfo.platform,
-      title: isCustom ? trimmedCustomName : videoInfo.title,
-      customFileName: isCustom ? trimmedCustomName : '',
+      title: videoInfo.title,
+      customFileName: '',
       thumbnail: videoInfo.thumbnail,
       uploader: videoInfo.uploader,
       durationString: videoInfo.durationString,
@@ -238,6 +247,31 @@ export default function App() {
     });
 
     setSelectedIds((prev) => new Set(prev).add(created.id));
+  };
+
+  const commitTaskRename = async (task: DownloadTask) => {
+    const draft = taskNameDrafts[task.id];
+    if (draft === undefined) return;
+    const trimmed = draft.trim();
+    setTaskNameDrafts((prev) => {
+      const next = { ...prev };
+      delete next[task.id];
+      return next;
+    });
+    if (trimmed !== (task.customFileName || task.title).trim()) {
+      await window.ytDownloader.renameDownload(task.id, trimmed);
+    }
+  };
+
+  const flushTaskRenames = async (taskIds: string[]) => {
+    for (const id of taskIds) {
+      const draft = taskNameDrafts[id];
+      if (draft === undefined) continue;
+      const task = tasks.find((t) => t.id === id);
+      if (task) {
+        await commitTaskRename(task);
+      }
+    }
   };
 
   const selectableTasks = tasks.filter(isSelectableTask);
@@ -270,7 +304,13 @@ export default function App() {
       .filter((t) => selectedIds.has(t.id))
       .map((t) => t.id);
     if (idsToStart.length === 0) return;
+    await flushTaskRenames(idsToStart);
     await window.ytDownloader.startDownloads(idsToStart);
+  };
+
+  const handleChangeTheme = async (next: ThemeMode) => {
+    setThemeMode(next);
+    await window.ytDownloader.setTheme(next);
   };
 
   const handleConcurrencyChange = async (value: number) => {
@@ -361,16 +401,51 @@ export default function App() {
           {appVersion && <span className="version-badge">v{appVersion}</span>}
         </div>
 
-        <div className="titlebar-dir">
-          <button
-            type="button"
-            className="dir-btn"
-            onClick={handleSelectDirectory}
-            title={outputDir || 'Chọn thư mục lưu'}
-          >
-            <FolderOpen size={14} />
-            <span className="dir-path">{outputDir || 'Chọn thư mục lưu...'}</span>
-          </button>
+        <div className="titlebar-actions">
+          <div className="theme-switcher" role="group" aria-label="Giao diện sáng / tối">
+            <button
+              type="button"
+              className={`theme-btn ${themeMode === 'light' ? 'active' : ''}`}
+              onClick={() => void handleChangeTheme('light')}
+              title="Giao diện Sáng (Light)"
+              aria-label="Giao diện Sáng"
+              aria-pressed={themeMode === 'light'}
+            >
+              <Sun size={13} />
+            </button>
+            <button
+              type="button"
+              className={`theme-btn ${themeMode === 'dark' ? 'active' : ''}`}
+              onClick={() => void handleChangeTheme('dark')}
+              title="Giao diện Tối (Dark)"
+              aria-label="Giao diện Tối"
+              aria-pressed={themeMode === 'dark'}
+            >
+              <Moon size={13} />
+            </button>
+            <button
+              type="button"
+              className={`theme-btn ${themeMode === 'system' ? 'active' : ''}`}
+              onClick={() => void handleChangeTheme('system')}
+              title="Theo hệ thống (System)"
+              aria-label="Theo hệ thống"
+              aria-pressed={themeMode === 'system'}
+            >
+              <Monitor size={13} />
+            </button>
+          </div>
+
+          <div className="titlebar-dir">
+            <button
+              type="button"
+              className="dir-btn"
+              onClick={handleSelectDirectory}
+              title={outputDir || 'Chọn thư mục lưu'}
+            >
+              <FolderOpen size={14} />
+              <span className="dir-path">{outputDir || 'Chọn thư mục lưu...'}</span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -413,9 +488,8 @@ export default function App() {
       <main className="main-content">
         <div className="tab-panel" hidden={activeTab !== 'split'}>
           <SplitMp3Tab
-            outputDir={outputDir}
+            defaultInputDir={outputDir}
             hasFfmpeg={Boolean(deps?.ffmpegPath)}
-            onSelectDirectory={handleSelectDirectory}
           />
         </div>
 
@@ -551,22 +625,22 @@ export default function App() {
                     <button
                       type="button"
                       role="tab"
-                      aria-selected={mode === 'video'}
-                      className={`segmented-btn ${mode === 'video' ? 'active' : ''}`}
-                      onClick={() => setMode('video')}
-                    >
-                      <Film size={15} />
-                      Video
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
                       aria-selected={mode === 'audio'}
                       className={`segmented-btn ${mode === 'audio' ? 'active' : ''}`}
                       onClick={() => setMode('audio')}
                     >
                       <Music size={15} />
                       Audio
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={mode === 'video'}
+                      className={`segmented-btn ${mode === 'video' ? 'active' : ''}`}
+                      onClick={() => setMode('video')}
+                    >
+                      <Film size={15} />
+                      Video
                     </button>
                   </div>
                 </div>
@@ -677,20 +751,6 @@ export default function App() {
               </div>
 
               <div className="options-row">
-                <div className="control-group" style={{ width: '100%' }}>
-                  <label className="control-label" htmlFor="custom-file-name">
-                    Tên file lưu (để trống hoặc giữ nguyên sẽ dùng tên mặc định)
-                  </label>
-                  <input
-                    id="custom-file-name"
-                    type="text"
-                    className="text-input"
-                    value={customFileName}
-                    onChange={(e) => setCustomFileName(e.target.value)}
-                    placeholder={videoInfo.title}
-                  />
-                </div>
-
                 <label className="checkbox-label">
                   <input
                     type="checkbox"
@@ -817,9 +877,38 @@ export default function App() {
                         <span className={`platform-tag platform-${task.platform}`}>
                           {getPlatformLabel(task.platform)}
                         </span>
-                        <span className="task-title" title={task.title}>
-                          {task.title}
-                        </span>
+                        {selectable ? (
+                          <input
+                            type="text"
+                            className="task-title-input"
+                            value={taskNameDrafts[task.id] ?? task.title}
+                            onChange={(e) =>
+                              setTaskNameDrafts((prev) => ({
+                                ...prev,
+                                [task.id]: e.target.value,
+                              }))
+                            }
+                            onBlur={() => void commitTaskRename(task)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.currentTarget.blur();
+                              } else if (e.key === 'Escape') {
+                                setTaskNameDrafts((prev) => {
+                                  const next = { ...prev };
+                                  delete next[task.id];
+                                  return next;
+                                });
+                                e.currentTarget.blur();
+                              }
+                            }}
+                            title="Bấm để chỉnh tên file lưu (nhấn Enter hoặc bấm ra ngoài để áp dụng)"
+                            aria-label={`Tên file lưu cho ${task.title}`}
+                          />
+                        ) : (
+                          <span className="task-title" title={task.title}>
+                            {task.title}
+                          </span>
+                        )}
                         <span className="task-pill">
                           {task.mode === 'video'
                             ? `${task.quality === 'best' ? 'BEST' : `${task.quality}P`} · ${task.format}`
@@ -865,7 +954,10 @@ export default function App() {
                           type="button"
                           className="btn-ghost"
                           title="Tải ngay mục này"
-                          onClick={() => window.ytDownloader.startDownloads([task.id])}
+                          onClick={async () => {
+                            await flushTaskRenames([task.id]);
+                            await window.ytDownloader.startDownloads([task.id]);
+                          }}
                         >
                           <Play size={14} />
                         </button>
@@ -905,7 +997,10 @@ export default function App() {
                           type="button"
                           className="btn-ghost"
                           title="Thử lại"
-                          onClick={() => window.ytDownloader.retryDownload(task.id)}
+                          onClick={async () => {
+                            await flushTaskRenames([task.id]);
+                            await window.ytDownloader.retryDownload(task.id);
+                          }}
                         >
                           <RefreshCw size={15} />
                         </button>
