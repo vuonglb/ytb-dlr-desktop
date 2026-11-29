@@ -2,13 +2,18 @@
   "appId": "com.vuonglb.ytbdownloader",
   "productName": "YouTube Downloader",
   "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
+  "compression": "maximum",
+  "electronLanguages": ["en", "vi"],
   "directories": {
     "output": "release"
   },
   "files": [
     "dist/**/*",
     "dist-electron/**/*",
-    "package.json"
+    "package.json",
+    "!node_modules/**/*",
+    "!**/*.map",
+    "!**/*.d.ts"
   ],
   "extraResources": [
     {

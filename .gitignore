@@ -1,7 +1,27 @@
+# Dependencies
 node_modules/
+
+# Build outputs
 dist/
 dist-electron/
 release/
+*.dmg
+*.exe
+*.zip
+*.blockmap
+latest*.yml
+
+# Downloaded native binaries (generated via npm run prepare:bins)
 resources/bin/
-.DS_Store
+
+# Logs & temporary files
 *.log
+*.tmp*
+npm-debug.log*
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
