@@ -9,6 +9,16 @@
 
 ---
 
+## Giao diện ứng dụng
+
+### Tải Video & Audio (YouTube / TikTok)
+![Giao diện tải xuống](images/download.png)
+
+### Cắt MP3 với Histogram & Hiệu ứng âm thanh
+![Giao diện cắt MP3](images/split-mp3.png)
+
+---
+
 ## Cài đặt & chạy từ mã nguồn
 
 ```bash
@@ -30,9 +40,6 @@ npm run build:mac
 npm run prepare:bins
 npm run build:win
 ```
-
-## Tự động build & phát hành phiên bản mới (GitHub Actions)
-Khi gắn tag phiên bản (ví dụ `v0.0.1-beta`, `v0.1.0`, `v1.0.0`) và push lên GitHub, workflow `.github/workflows/release.yml` sẽ tự động build song song cả **macOS** và **Windows** rồi đính kèm toàn bộ file cài đặt vào **GitHub Releases**.
 
 ---
 

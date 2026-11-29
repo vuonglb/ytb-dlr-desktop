@@ -29,6 +29,7 @@ export interface DownloadRequest {
   url: string;
   platform: Platform;
   title: string;
+  customFileName?: string;
   thumbnail: string;
   uploader: string;
   durationString: string;
@@ -45,6 +46,7 @@ export interface DownloadTask {
   url: string;
   platform: Platform;
   title: string;
+  customFileName?: string;
   thumbnail: string;
   uploader: string;
   durationString: string;

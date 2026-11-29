@@ -18,9 +18,9 @@ jobs:
       matrix:
         include:
           - os: macos-latest
-            build_cmd: npm run build:mac
+            build_cmd: npm run build:mac -- --publish never
           - os: windows-latest
-            build_cmd: npm run build:win
+            build_cmd: npm run build:win -- --publish never
 
     steps:
       - name: Checkout repository

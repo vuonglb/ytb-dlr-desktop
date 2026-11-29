@@ -116,7 +116,8 @@ export default function App() {
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   const [videoInfo, setVideoInfo] = useState<VideoInfo | null>(null);
 
-  const [mode, setMode] = useState<DownloadMode>('video');
+  const [mode, setMode] = useState<DownloadMode>('audio');
+  const [customFileName, setCustomFileName] = useState('');
   const [videoQuality, setVideoQuality] = useState<string>('1080');
   const [videoFormat, setVideoFormat] = useState<VideoFormat>('mp4');
   const [audioQuality, setAudioQuality] = useState<string>('320');
@@ -187,6 +188,7 @@ export default function App() {
     try {
       const info = await window.ytDownloader.getVideoInfo(trimmed);
       setVideoInfo(info);
+      setCustomFileName(info.title);
       if (info.platform === 'tiktok') {
         setVideoQuality('best');
       } else if (info.availableHeights.length > 0) {
@@ -215,10 +217,15 @@ export default function App() {
   const handleEnqueue = async () => {
     if (!videoInfo || !outputDir) return;
 
+    const trimmedCustomName = customFileName.trim();
+    const isCustom =
+      trimmedCustomName.length > 0 && trimmedCustomName !== videoInfo.title.trim();
+
     const created = await window.ytDownloader.enqueueDownload({
       url: videoInfo.url,
       platform: videoInfo.platform,
-      title: videoInfo.title,
+      title: isCustom ? trimmedCustomName : videoInfo.title,
+      customFileName: isCustom ? trimmedCustomName : '',
       thumbnail: videoInfo.thumbnail,
       uploader: videoInfo.uploader,
       durationString: videoInfo.durationString,
@@ -670,6 +677,20 @@ export default function App() {
               </div>
 
               <div className="options-row">
+                <div className="control-group" style={{ width: '100%' }}>
+                  <label className="control-label" htmlFor="custom-file-name">
+                    Tên file lưu (để trống hoặc giữ nguyên sẽ dùng tên mặc định)
+                  </label>
+                  <input
+                    id="custom-file-name"
+                    type="text"
+                    className="text-input"
+                    value={customFileName}
+                    onChange={(e) => setCustomFileName(e.target.value)}
+                    placeholder={videoInfo.title}
+                  />
+                </div>
+
                 <label className="checkbox-label">
                   <input
                     type="checkbox"

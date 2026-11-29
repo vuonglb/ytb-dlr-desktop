@@ -38,6 +38,7 @@ export interface DownloadRequest {
   url: string;
   platform: Platform;
   title: string;
+  customFileName?: string;
   thumbnail: string;
   uploader: string;
   durationString: string;
@@ -54,6 +55,7 @@ export interface DownloadTask {
   url: string;
   platform: Platform;
   title: string;
+  customFileName: string;
   thumbnail: string;
   uploader: string;
   durationString: string;
@@ -638,6 +640,7 @@ export class DownloadManager {
       url: request.url,
       platform: request.platform || detectPlatform(request.url),
       title: request.title,
+      customFileName: (request.customFileName || '').trim(),
       thumbnail: request.thumbnail,
       uploader: request.uploader,
       durationString: request.durationString,
@@ -784,7 +787,19 @@ export class DownloadManager {
       }
     }
 
-    const outputTemplate = path.join(task.outputDir, '%(title).80s [%(id)s].%(ext)s');
+    let outputTemplate = path.join(task.outputDir, '%(title).80s [%(id)s].%(ext)s');
+    if (task.customFileName) {
+      const cleaned = task.customFileName
+        .replace(/\.(mp3|m4a|mp4|mkv|webm)$/i, '')
+        .replace(/[\\/:*?"<>|]/g, '_')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 120);
+      if (cleaned) {
+        const escaped = cleaned.replace(/%/g, '%%');
+        outputTemplate = path.join(task.outputDir, `${escaped}.%(ext)s`);
+      }
+    }
     const args: string[] = [
       '--newline',
       '--progress',
