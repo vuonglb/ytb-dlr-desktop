@@ -5,6 +5,8 @@ import {
   Check,
   CheckCircle2,
   Download,
+  Eye,
+  EyeOff,
   FolderOpen,
   GitMerge,
   Loader2,
@@ -163,6 +165,7 @@ export default function SplitMp3Tab({
   // Unified recorded segments table + active editing segment
   const [segments, setSegments] = useState<EditableSegment[]>([]);
   const [editingSegmentId, setEditingSegmentId] = useState<string | null>(null);
+  const [showAdvancedCols, setShowAdvancedCols] = useState(false);
 
   // Player-level default effects (used for preview & default when adding new segments)
   const [eqPreset, setEqPreset] = useState<EqPreset>('flat');
@@ -943,26 +946,22 @@ export default function SplitMp3Tab({
   return (
     <div className="tool-stack">
       <section className="card">
-        <div className="tool-header">
-          <div>
-            <h2 className="tool-title">Cắt & Tách bài hát từ file MP3</h2>
-            <p className="tool-subtitle">
-              Kéo chọn đoạn Bắt đầu → Kết thúc ngay trên trình phát rồi bấm <strong>Ghi dấu</strong>, hoặc dùng gợi ý tự động.
-            </p>
+        {!audioFile ? (
+          <div className="empty-picker">
+            <Music size={22} style={{ color: 'var(--accent)' }} />
+            <span>Chưa chọn file MP3 nào để cắt.</span>
+            <button
+              type="button"
+              className="btn btn-primary btn-compact"
+              onClick={handleSelectFile}
+              disabled={!hasFfmpeg}
+            >
+              <FolderOpen size={15} />
+              Chọn file MP3
+            </button>
           </div>
-          <button
-            type="button"
-            className="btn btn-primary btn-compact"
-            onClick={handleSelectFile}
-            disabled={!hasFfmpeg}
-          >
-            <FolderOpen size={15} />
-            {audioFile ? 'Đổi file MP3' : 'Chọn file MP3'}
-          </button>
-        </div>
-
-        {audioFile && (
-          <div className="audio-file-banner">
+        ) : (
+          <div className="split-player-wrap">
             <div className="audio-file-meta">
               <Music size={16} style={{ color: 'var(--accent)', flexShrink: 0 }} />
               <span className="audio-file-name" title={audioFile.filePath}>
@@ -970,6 +969,15 @@ export default function SplitMp3Tab({
               </span>
               <span className="task-pill">{formatTime(effectiveDuration)}</span>
               <span className="task-pill">{formatSize(audioFile.sizeBytes)}</span>
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                onClick={handleSelectFile}
+                disabled={!hasFfmpeg}
+              >
+                <FolderOpen size={14} />
+                Đổi file MP3
+              </button>
             </div>
 
             <audio
@@ -1319,7 +1327,7 @@ export default function SplitMp3Tab({
           <div className="detect-controls">
             <div className="control-group">
               <label className="control-label" htmlFor="detect-method">
-                Kiểu gợi ý tự động
+                Kiểu gợi ý
               </label>
               <select
                 id="detect-method"
@@ -1421,7 +1429,7 @@ export default function SplitMp3Tab({
                 ) : (
                   <>
                     <Sparkles size={15} />
-                    Gợi ý vào bảng
+                    Gợi ý tách files
                   </>
                 )}
               </button>
@@ -1511,13 +1519,30 @@ export default function SplitMp3Tab({
                     Mở Finder
                   </button>
                 )}
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  onClick={() => setShowAdvancedCols((prev) => !prev)}
+                  title={
+                    showAdvancedCols
+                      ? 'Ẩn các cột Fade In, Fade Out, Tốc độ'
+                      : 'Hiện các cột Fade In, Fade Out, Tốc độ'
+                  }
+                  aria-label={
+                    showAdvancedCols
+                      ? 'Ẩn các cột Fade In, Fade Out, Tốc độ'
+                      : 'Hiện các cột Fade In, Fade Out, Tốc độ'
+                  }
+                >
+                  {showAdvancedCols ? <EyeOff size={14} /> : <Eye size={14} />}
+                </button>
               </div>
             </div>
 
             {segments.length === 0 ? (
               <div className="queue-empty">
                 Chưa có đoạn nào trong bảng. Hãy kéo chọn trên thanh nhạc rồi bấm{' '}
-                <strong>Ghi dấu</strong>, hoặc bấm <strong>Gợi ý vào bảng</strong> ở trên.
+                <strong>Ghi dấu</strong>, hoặc bấm <strong>Gợi ý tách files</strong> ở trên.
               </div>
             ) : (
               <div className="segments-table-wrap">
@@ -1531,9 +1556,13 @@ export default function SplitMp3Tab({
                       <th style={{ width: 82 }}>Kết thúc</th>
                       <th style={{ width: 68 }}>Độ dài</th>
                       <th style={{ width: 102 }}>EQ</th>
-                      <th style={{ width: 86 }}>Fade In</th>
-                      <th style={{ width: 86 }}>Fade Out</th>
-                      <th style={{ width: 76 }}>Tốc độ</th>
+                      {showAdvancedCols && (
+                        <>
+                          <th style={{ width: 86 }}>Fade In</th>
+                          <th style={{ width: 86 }}>Fade Out</th>
+                          <th style={{ width: 76 }}>Tốc độ</th>
+                        </>
+                      )}
                       <th style={{ width: 136 }}>Âm lượng</th>
                       <th style={{ width: 136 }}>Lọc âm</th>
                       <th style={{ width: 112, textAlign: 'right' }}>Thao tác</th>
@@ -1619,54 +1648,58 @@ export default function SplitMp3Tab({
                               ))}
                             </select>
                           </td>
-                          <td>
-                            <select
-                              className="select-row"
-                              value={seg.fadeInSec}
-                              onChange={(e) =>
-                                updateSegment(seg.id, { fadeInSec: Number(e.target.value) })
-                              }
-                              aria-label="Fade In cho đoạn này"
-                            >
-                              {FADE_OPTIONS.map((opt) => (
-                                <option key={opt.value} value={opt.value}>
-                                  {opt.label}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                          <td>
-                            <select
-                              className="select-row"
-                              value={seg.fadeOutSec}
-                              onChange={(e) =>
-                                updateSegment(seg.id, { fadeOutSec: Number(e.target.value) })
-                              }
-                              aria-label="Fade Out cho đoạn này"
-                            >
-                              {FADE_OPTIONS.map((opt) => (
-                                <option key={opt.value} value={opt.value}>
-                                  {opt.label}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                          <td>
-                            <select
-                              className="select-row"
-                              value={seg.speed}
-                              onChange={(e) =>
-                                updateSegment(seg.id, { speed: Number(e.target.value) })
-                              }
-                              aria-label="Tốc độ cho đoạn này"
-                            >
-                              {SPEED_OPTIONS.map((opt) => (
-                                <option key={opt.value} value={opt.value}>
-                                  {opt.label}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
+                          {showAdvancedCols && (
+                            <>
+                              <td>
+                                <select
+                                  className="select-row"
+                                  value={seg.fadeInSec}
+                                  onChange={(e) =>
+                                    updateSegment(seg.id, { fadeInSec: Number(e.target.value) })
+                                  }
+                                  aria-label="Fade In cho đoạn này"
+                                >
+                                  {FADE_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td>
+                                <select
+                                  className="select-row"
+                                  value={seg.fadeOutSec}
+                                  onChange={(e) =>
+                                    updateSegment(seg.id, { fadeOutSec: Number(e.target.value) })
+                                  }
+                                  aria-label="Fade Out cho đoạn này"
+                                >
+                                  {FADE_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td>
+                                <select
+                                  className="select-row"
+                                  value={seg.speed}
+                                  onChange={(e) =>
+                                    updateSegment(seg.id, { speed: Number(e.target.value) })
+                                  }
+                                  aria-label="Tốc độ cho đoạn này"
+                                >
+                                  {SPEED_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </td>
+                            </>
+                          )}
                           <td>
                             <select
                               className="select-row"

@@ -43,6 +43,16 @@ npm run build:win
 
 ---
 
+## Lưu ý khi mở lần đầu trên macOS
+Ứng dụng chưa được ký bằng tài khoản Apple Developer trả phí (Notarization), nên khi tải file `.dmg` từ GitHub Releases và kéo vào `/Applications`, macOS có thể hiển thị cảnh báo bảo mật ở lần mở đầu tiên:
+- **Cách 1**: Mở **System Settings → Privacy & Security** → kéo xuống bấm **Open Anyway**.
+- **Cách 2**: Chạy 1 lệnh trong Terminal:
+  ```bash
+  xattr -cr "/Applications/YouTube Downloader.app"
+  ```
+
+---
+
 ## Giấy phép & Lưu ý
 - Phát hành theo giấy phép **GPL-3.0** (xem tệp `LICENSE`), sử dụng `yt-dlp` (The Unlicense) và `FFmpeg` (GPL-3.0).
 - **Miễn trừ trách nhiệm**: Ứng dụng chỉ phục vụ mục đích học tập và sử dụng cá nhân. Người dùng tự chịu trách nhiệm tuân thủ điều khoản sử dụng và bản quyền nội dung của các nền tảng nguồn.

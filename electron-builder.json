@@ -4,6 +4,7 @@
   "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
   "compression": "maximum",
   "electronLanguages": ["en", "vi"],
+  "afterPack": "./scripts/adhoc-sign.mjs",
   "directories": {
     "output": "release"
   },
