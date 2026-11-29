@@ -52,10 +52,7 @@ jobs:
           name: release-${{ matrix.os }}
           path: |
             release/*.dmg
-            release/*.zip
             release/*.exe
-            release/*.blockmap
-            release/latest*.yml
           if-no-files-found: ignore
 
   release:
