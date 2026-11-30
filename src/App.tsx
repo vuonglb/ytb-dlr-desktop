@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  CheckCircle2,
   Download,
   Film,
   FolderOpen,
@@ -16,11 +15,13 @@ import {
   RefreshCw,
   Scissors,
   Search,
+  Square,
   Sun,
   Trash2,
   X,
   Youtube,
 } from 'lucide-react';
+import ErrorBoundary from './components/ErrorBoundary';
 import SplitMp3Tab from './components/SplitMp3Tab';
 import JoinMp3Tab from './components/JoinMp3Tab';
 import type {
@@ -111,6 +112,10 @@ function isSelectableTask(task: DownloadTask): boolean {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<'download' | 'split' | 'join'>('download');
+  const [visitedTabs, setVisitedTabs] = useState<Set<'download' | 'split' | 'join'>>(
+    () => new Set(['download'])
+  );
+  const [visualizerSlot, setVisualizerSlot] = useState<HTMLDivElement | null>(null);
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
     const stored = window.localStorage.getItem('yt-theme');
     return stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'system';
@@ -134,6 +139,7 @@ export default function App() {
 
   const [tasks, setTasks] = useState<DownloadTask[]>([]);
   const [taskNameDrafts, setTaskNameDrafts] = useState<Record<string, string>>({});
+  const [playingTaskId, setPlayingTaskId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [concurrency, setConcurrency] = useState<number>(2);
   const [liveAnnouncement, setLiveAnnouncement] = useState('');
@@ -233,6 +239,7 @@ export default function App() {
     const created = await window.ytDownloader.enqueueDownload({
       url: videoInfo.url,
       platform: videoInfo.platform,
+      isVertical: videoInfo.isVertical,
       title: videoInfo.title,
       customFileName: '',
       thumbnail: videoInfo.thumbnail,
@@ -389,6 +396,17 @@ export default function App() {
   );
 
   const isMac = (window.ytDownloader?.platform ?? 'darwin') === 'darwin';
+  const openInFolderLabel = isMac ? 'Mở trong Finder' : 'Mở trong File Explorer';
+
+  const handleSelectTab = (tab: 'download' | 'split' | 'join') => {
+    setActiveTab(tab);
+    setVisitedTabs((prev) => {
+      if (prev.has(tab)) return prev;
+      const next = new Set(prev);
+      next.add(tab);
+      return next;
+    });
+  };
 
   return (
     <div className="app-shell">
@@ -455,7 +473,7 @@ export default function App() {
           role="tab"
           aria-selected={activeTab === 'download'}
           className={`app-tab-btn ${activeTab === 'download' ? 'active' : ''}`}
-          onClick={() => setActiveTab('download')}
+          onClick={() => handleSelectTab('download')}
         >
           <Download size={15} />
           Tải xuống
@@ -468,7 +486,7 @@ export default function App() {
           role="tab"
           aria-selected={activeTab === 'split'}
           className={`app-tab-btn ${activeTab === 'split' ? 'active' : ''}`}
-          onClick={() => setActiveTab('split')}
+          onClick={() => handleSelectTab('split')}
         >
           <Scissors size={15} />
           Cắt MP3
@@ -478,26 +496,37 @@ export default function App() {
           role="tab"
           aria-selected={activeTab === 'join'}
           className={`app-tab-btn ${activeTab === 'join' ? 'active' : ''}`}
-          onClick={() => setActiveTab('join')}
+          onClick={() => handleSelectTab('join')}
         >
           <Layers size={15} />
           Ghép MP3
         </button>
+        <div className="tabs-visualizer-slot" ref={setVisualizerSlot} />
       </nav>
 
       <main className="main-content">
         <div className="tab-panel" hidden={activeTab !== 'split'}>
-          <SplitMp3Tab
-            defaultInputDir={outputDir}
-            hasFfmpeg={Boolean(deps?.ffmpegPath)}
-          />
+          {visitedTabs.has('split') && (
+            <ErrorBoundary title="Không thể hiển thị tab Cắt MP3">
+              <SplitMp3Tab
+                defaultInputDir={outputDir}
+                hasFfmpeg={Boolean(deps?.ffmpegPath)}
+                visualizerSlot={visualizerSlot}
+              />
+            </ErrorBoundary>
+          )}
         </div>
 
         <div className="tab-panel" hidden={activeTab !== 'join'}>
-          <JoinMp3Tab outputDir={outputDir} hasFfmpeg={Boolean(deps?.ffmpegPath)} />
+          {visitedTabs.has('join') && (
+            <ErrorBoundary title="Không thể hiển thị tab Ghép MP3">
+              <JoinMp3Tab outputDir={outputDir} hasFfmpeg={Boolean(deps?.ffmpegPath)} />
+            </ErrorBoundary>
+          )}
         </div>
 
         <div className="tab-panel" hidden={activeTab !== 'download'}>
+        <ErrorBoundary title="Không thể hiển thị tab Tải xuống">
         {deps && (!deps.ytDlpPath || !deps.ffmpegPath) && (
           <div className="dep-banner" role="alert">
             <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
@@ -954,29 +983,59 @@ export default function App() {
                           type="button"
                           className="btn-ghost"
                           title="Tải ngay mục này"
+                          aria-label={`Tải ngay ${task.title}`}
                           onClick={async () => {
                             await flushTaskRenames([task.id]);
                             await window.ytDownloader.startDownloads([task.id]);
                           }}
                         >
-                          <Play size={14} />
+                          <Download size={14} />
                         </button>
                       )}
 
                       {task.status === 'completed' && (
-                        <button
-                          type="button"
-                          className="btn-ghost"
-                          title="Mở trong Finder"
-                          onClick={() =>
-                            task.filePath
-                              ? window.ytDownloader.showInFinder(task.filePath)
-                              : window.ytDownloader.openPath(task.outputDir)
-                          }
-                        >
-                          <CheckCircle2 size={15} style={{ color: 'var(--success)' }} />
-                          Finder
-                        </button>
+                        <>
+                          {task.filePath && (
+                            <button
+                              type="button"
+                              className={`btn-ghost ${playingTaskId === task.id ? 'row-playing-btn' : ''}`}
+                              title={
+                                playingTaskId === task.id
+                                  ? 'Dừng phát'
+                                  : task.mode === 'audio'
+                                    ? 'Phát âm thanh'
+                                    : 'Phát video'
+                              }
+                              aria-label={
+                                playingTaskId === task.id
+                                  ? `Dừng phát ${task.title}`
+                                  : `Phát ${task.title}`
+                              }
+                              onClick={() =>
+                                setPlayingTaskId((prev) => (prev === task.id ? null : task.id))
+                              }
+                            >
+                              {playingTaskId === task.id ? (
+                                <Square size={13} fill="currentColor" />
+                              ) : (
+                                <Play size={14} />
+                              )}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="btn-ghost"
+                            title={openInFolderLabel}
+                            aria-label={openInFolderLabel}
+                            onClick={() =>
+                              task.filePath
+                                ? window.ytDownloader.showInFinder(task.filePath)
+                                : window.ytDownloader.openPath(task.outputDir)
+                            }
+                          >
+                            <FolderOpen size={15} style={{ color: 'var(--success)' }} />
+                          </button>
+                        </>
                       )}
 
                       {(task.status === 'queued' ||
@@ -1014,18 +1073,47 @@ export default function App() {
                           type="button"
                           className="btn-ghost"
                           title="Xoá khỏi danh sách"
-                          onClick={() => window.ytDownloader.removeDownload(task.id)}
+                          onClick={() => {
+                            if (playingTaskId === task.id) setPlayingTaskId(null);
+                            window.ytDownloader.removeDownload(task.id);
+                          }}
                         >
                           <Trash2 size={15} />
                         </button>
                       )}
                     </div>
+
+                    {playingTaskId === task.id && task.status === 'completed' && task.filePath && (
+                      <div className="task-inline-player">
+                        {task.mode === 'audio' ? (
+                          <audio
+                            key={task.filePath}
+                            className="task-audio-player"
+                            controls
+                            autoPlay
+                            src={`media-file://local?path=${encodeURIComponent(task.filePath)}`}
+                            onEnded={() => setPlayingTaskId(null)}
+                          />
+                        ) : (
+                          <video
+                            key={task.filePath}
+                            className="task-video-player"
+                            controls
+                            autoPlay
+                            playsInline
+                            src={`media-file://local?path=${encodeURIComponent(task.filePath)}`}
+                            onEnded={() => setPlayingTaskId(null)}
+                          />
+                        )}
+                      </div>
+                    )}
                   </article>
                 );
               })}
             </div>
           )}
         </section>
+        </ErrorBoundary>
         </div>
       </main>
 

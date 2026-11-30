@@ -47,6 +47,16 @@ let downloadManager: DownloadManager | null = null;
 
 type ThemeMode = 'system' | 'light' | 'dark';
 
+function getSafeAppPath(name: 'downloads' | 'music', fallbackFolder: string): string {
+  try {
+    const resolved = app.getPath(name);
+    if (resolved) return resolved;
+  } catch {
+    // ignore missing shell folder on Windows (e.g. OneDrive / redirected folders)
+  }
+  return path.join(os.homedir(), fallbackFolder);
+}
+
 function getSettingsFilePath(): string {
   return path.join(app.getPath('userData'), 'settings.json');
 }
@@ -122,6 +132,23 @@ function createWindow(): void {
     mainWindow?.show();
   });
 
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    try {
+      const logPath = path.join(app.getPath('userData'), 'crash.log');
+      fs.mkdirSync(path.dirname(logPath), { recursive: true });
+      fs.appendFileSync(
+        logPath,
+        `[${new Date().toISOString()}] render-process-gone reason=${details.reason} exitCode=${details.exitCode}\n`,
+        'utf8'
+      );
+    } catch {
+      // ignore log write failure
+    }
+    if (details.reason !== 'clean-exit' && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.reload();
+    }
+  });
+
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
@@ -135,11 +162,11 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle('app:get-default-dir', () => {
-    return app.getPath('downloads') || path.join(os.homedir(), 'Downloads');
+    return getSafeAppPath('downloads', 'Downloads');
   });
 
   ipcMain.handle('app:get-default-music-dir', () => {
-    return app.getPath('music') || path.join(os.homedir(), 'Music');
+    return getSafeAppPath('music', 'Music');
   });
 
   ipcMain.handle('app:get-version', () => {
@@ -172,8 +199,10 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('app:select-directory', async (_event, defaultPath?: string) => {
     if (!mainWindow) return null;
+    const validDefault =
+      defaultPath && fs.existsSync(defaultPath) ? path.resolve(defaultPath) : undefined;
     const result = await dialog.showOpenDialog(mainWindow, {
-      defaultPath: defaultPath || undefined,
+      defaultPath: validDefault,
       properties: ['openDirectory', 'createDirectory'],
       title: 'Chọn thư mục lưu file',
     });
@@ -229,22 +258,26 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('shell:show-in-finder', (_event, filePath: string) => {
     if (filePath) {
-      shell.showItemInFolder(filePath);
+      shell.showItemInFolder(path.resolve(filePath));
     }
   });
 
   ipcMain.handle('shell:open-path', async (_event, targetPath: string) => {
     if (targetPath) {
-      await shell.openPath(targetPath);
+      await shell.openPath(path.resolve(targetPath));
     }
   });
 
   ipcMain.handle('audio:select-files', async (_event, multi: boolean, defaultPath?: string) => {
     if (!mainWindow) return [];
-    const fallbackDownloads = app.getPath('downloads') || path.join(os.homedir(), 'Downloads');
+    const fallbackDownloads = getSafeAppPath('downloads', 'Downloads');
+    const initialDir =
+      defaultPath && fs.existsSync(defaultPath)
+        ? path.resolve(defaultPath)
+        : fallbackDownloads;
     const result = await dialog.showOpenDialog(mainWindow, {
       title: multi ? 'Chọn các file MP3 để ghép' : 'Chọn file MP3 để cắt',
-      defaultPath: defaultPath || fallbackDownloads,
+      defaultPath: initialDir,
       properties: multi ? ['openFile', 'multiSelections'] : ['openFile'],
       filters: [{ name: 'MP3 Audio', extensions: ['mp3'] }],
     });
@@ -297,61 +330,76 @@ if (gotSingleInstanceLock) {
 
   app.whenReady().then(() => {
     protocol.handle('media-file', (request) => {
-      const parsed = new URL(request.url);
-      const filePath = parsed.searchParams.get('path');
-      if (!filePath || !fs.existsSync(filePath)) {
-        return new Response('File not found', { status: 404 });
-      }
+      try {
+        const parsed = new URL(request.url);
+        const rawPath = parsed.searchParams.get('path');
+        const filePath = rawPath ? path.resolve(rawPath) : null;
+        if (!filePath || !fs.existsSync(filePath)) {
+          return new Response('File not found', { status: 404 });
+        }
 
-      const stat = fs.statSync(filePath);
-      const fileSize = stat.size;
-      const ext = path.extname(filePath).toLowerCase();
-      const contentType =
-        ext === '.mp3'
-          ? 'audio/mpeg'
-          : ext === '.m4a'
-            ? 'audio/mp4'
-            : ext === '.wav'
-              ? 'audio/wav'
-              : 'application/octet-stream';
+        const stat = fs.statSync(filePath);
+        const fileSize = stat.size;
+        const ext = path.extname(filePath).toLowerCase();
+        const contentType =
+          ext === '.mp3'
+            ? 'audio/mpeg'
+            : ext === '.m4a'
+              ? 'audio/mp4'
+              : ext === '.wav'
+                ? 'audio/wav'
+                : ext === '.mp4'
+                  ? 'video/mp4'
+                  : ext === '.mkv'
+                    ? 'video/x-matroska'
+                    : ext === '.webm'
+                      ? 'video/webm'
+                      : 'application/octet-stream';
 
-      const rangeHeader = request.headers.get('range');
-      if (rangeHeader) {
-        const match = rangeHeader.match(/bytes=(\d*)-(\d*)/);
-        if (match) {
-          const start = match[1] ? Number.parseInt(match[1], 10) : 0;
-          const end = match[2] ? Math.min(Number.parseInt(match[2], 10), fileSize - 1) : fileSize - 1;
-          if (start >= fileSize || start > end) {
-            return new Response(null, {
-              status: 416,
-              headers: { 'Content-Range': `bytes */${fileSize}` },
+        const rangeHeader = request.headers.get('range');
+        if (rangeHeader) {
+          const match = rangeHeader.match(/bytes=(\d*)-(\d*)/);
+          if (match) {
+            const start = match[1] ? Number.parseInt(match[1], 10) : 0;
+            const end = match[2]
+              ? Math.min(Number.parseInt(match[2], 10), fileSize - 1)
+              : fileSize - 1;
+            if (start >= fileSize || start > end) {
+              return new Response(null, {
+                status: 416,
+                headers: { 'Content-Range': `bytes */${fileSize}` },
+              });
+            }
+            const chunkSize = end - start + 1;
+            const stream = fs.createReadStream(filePath, { start, end });
+            stream.on('error', () => {});
+            return new Response(Readable.toWeb(stream) as ReadableStream, {
+              status: 206,
+              headers: {
+                'Content-Type': contentType,
+                'Content-Length': String(chunkSize),
+                'Content-Range': `bytes ${start}-${end}/${fileSize}`,
+                'Accept-Ranges': 'bytes',
+                'Access-Control-Allow-Origin': '*',
+              },
             });
           }
-          const chunkSize = end - start + 1;
-          const stream = fs.createReadStream(filePath, { start, end });
-          return new Response(Readable.toWeb(stream) as ReadableStream, {
-            status: 206,
-            headers: {
-              'Content-Type': contentType,
-              'Content-Length': String(chunkSize),
-              'Content-Range': `bytes ${start}-${end}/${fileSize}`,
-              'Accept-Ranges': 'bytes',
-              'Access-Control-Allow-Origin': '*',
-            },
-          });
         }
-      }
 
-      const stream = fs.createReadStream(filePath);
-      return new Response(Readable.toWeb(stream) as ReadableStream, {
-        status: 200,
-        headers: {
-          'Content-Type': contentType,
-          'Content-Length': String(fileSize),
-          'Accept-Ranges': 'bytes',
-          'Access-Control-Allow-Origin': '*',
-        },
-      });
+        const stream = fs.createReadStream(filePath);
+        stream.on('error', () => {});
+        return new Response(Readable.toWeb(stream) as ReadableStream, {
+          status: 200,
+          headers: {
+            'Content-Type': contentType,
+            'Content-Length': String(fileSize),
+            'Accept-Ranges': 'bytes',
+            'Access-Control-Allow-Origin': '*',
+          },
+        });
+      } catch {
+        return new Response('Unable to stream media file', { status: 500 });
+      }
     });
 
     const bundledBinDir = app.isPackaged

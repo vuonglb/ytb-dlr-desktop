@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   BookmarkPlus,
@@ -143,6 +144,7 @@ const VOICE_FILTER_OPTIONS: Array<{ value: VoiceFilterMode; label: string }> = [
 interface SplitMp3TabProps {
   defaultInputDir: string;
   hasFfmpeg: boolean;
+  visualizerSlot?: HTMLDivElement | null;
 }
 
 interface EditableSegment extends SuggestedSegment {
@@ -203,13 +205,32 @@ function cleanError(err: unknown, fallback: string): string {
   return stripped || fallback;
 }
 
-export default function SplitMp3Tab({ defaultInputDir, hasFfmpeg }: SplitMp3TabProps) {
+export default function SplitMp3Tab({
+  defaultInputDir,
+  hasFfmpeg,
+  visualizerSlot,
+}: SplitMp3TabProps) {
   const [audioFile, setAudioFile] = useState<AudioFileInfo | null>(null);
   const [splitOutputDir, setSplitOutputDir] = useState<string>('');
+  const isMac = (window.ytDownloader?.platform ?? 'darwin') === 'darwin';
+  const openInFolderLabel = isMac ? 'Mở trong Finder' : 'Mở trong File Explorer';
 
   useEffect(() => {
-    window.ytDownloader?.getDefaultMusicDir().then(setSplitOutputDir);
+    window.ytDownloader
+      ?.getDefaultMusicDir()
+      .then((dir) => {
+        if (dir) setSplitOutputDir(dir);
+      })
+      .catch(() => {
+        if (defaultInputDir) setSplitOutputDir(defaultInputDir);
+      });
   }, []);
+
+  useEffect(() => {
+    if (!splitOutputDir && defaultInputDir) {
+      setSplitOutputDir(defaultInputDir);
+    }
+  }, [defaultInputDir, splitOutputDir]);
 
   const handleSelectSplitOutputDir = async () => {
     const selected = await window.ytDownloader.selectDirectory(splitOutputDir || defaultInputDir);
@@ -440,15 +461,22 @@ export default function SplitMp3Tab({ defaultInputDir, hasFfmpeg }: SplitMp3TabP
     }
   }, [speed, audioFile]);
 
-  // Live Canvas Audio Visualizer (harmonized with app dark/light palette)
+  // Live Canvas Audio Visualizer (only rendered in top tab bar while playing)
   useEffect(() => {
+    if (!isPlaying || !audioFile || !visualizerSlot) return;
     const canvas = canvasRef.current;
-    if (!canvas || !audioFile) return;
+    if (!canvas) return;
     const ctx2d = canvas.getContext('2d');
     if (!ctx2d) return;
 
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    let isDark = mediaQuery.matches;
+    const resolveDark = () => {
+      const theme = document.documentElement.dataset.theme;
+      if (theme === 'dark') return true;
+      if (theme === 'light') return false;
+      return mediaQuery.matches;
+    };
+    let isDark = resolveDark();
 
     let rafId = 0;
     const barCount = 48;
@@ -456,6 +484,7 @@ export default function SplitMp3Tab({ defaultInputDir, hasFfmpeg }: SplitMp3TabP
     const peakHold = new Float32Array(barCount);
 
     const draw = () => {
+      isDark = resolveDark();
       const rect = canvas.getBoundingClientRect();
       const dpr = window.devicePixelRatio || 1;
       const targetW = Math.max(1, Math.floor(rect.width * dpr));
@@ -516,9 +545,13 @@ export default function SplitMp3Tab({ defaultInputDir, hasFfmpeg }: SplitMp3TabP
         const y = canvas.height - barH;
 
         ctx2d.fillStyle = isPlaying && val > 0.03 ? barGradient : idleColor;
-        ctx2d.beginPath();
-        ctx2d.roundRect(x, y, barWidth, barH, 1.5 * dpr);
-        ctx2d.fill();
+        if (typeof ctx2d.roundRect === 'function') {
+          ctx2d.beginPath();
+          ctx2d.roundRect(x, y, barWidth, barH, 1.5 * dpr);
+          ctx2d.fill();
+        } else {
+          ctx2d.fillRect(x, y, barWidth, barH);
+        }
 
         if (isPlaying && peakHold[i] > 0.05) {
           const capY = canvas.height - peakHold[i] * usableH - 2 * dpr;
@@ -534,9 +567,8 @@ export default function SplitMp3Tab({ defaultInputDir, hasFfmpeg }: SplitMp3TabP
       }
     };
 
-    const onSchemeChange = (e: MediaQueryListEvent) => {
-      isDark = e.matches;
-      if (!isPlaying) draw();
+    const onSchemeChange = () => {
+      isDark = resolveDark();
     };
     mediaQuery.addEventListener('change', onSchemeChange);
 
@@ -545,7 +577,7 @@ export default function SplitMp3Tab({ defaultInputDir, hasFfmpeg }: SplitMp3TabP
       mediaQuery.removeEventListener('change', onSchemeChange);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [isPlaying, audioFile]);
+  }, [isPlaying, audioFile, visualizerSlot]);
 
   useEffect(() => {
     const el = audioRef.current;
@@ -1149,6 +1181,18 @@ export default function SplitMp3Tab({ defaultInputDir, hasFfmpeg }: SplitMp3TabP
 
   return (
     <div className="tool-stack">
+      {isPlaying &&
+        audioFile &&
+        visualizerSlot &&
+        createPortal(
+          <canvas
+            ref={canvasRef}
+            className="audio-visualizer is-topbar"
+            aria-label="Sóng nhạc theo nhịp"
+          />,
+          visualizerSlot
+        )}
+
       <section className="card">
         {!audioFile ? (
           <div className="empty-picker">
@@ -1377,12 +1421,6 @@ export default function SplitMp3Tab({ defaultInputDir, hasFfmpeg }: SplitMp3TabP
               </div>
 
               <div className="effects-panel">
-                <canvas
-                  ref={canvasRef}
-                  className="audio-visualizer"
-                  aria-label="Sóng nhạc theo nhịp"
-                />
-
                 <div className="effects-bar">
                   <div className="effects-title">
                     <Sliders size={13} />
@@ -1692,9 +1730,11 @@ export default function SplitMp3Tab({ defaultInputDir, hasFfmpeg }: SplitMp3TabP
                   <button
                     type="button"
                     className="btn-ghost"
+                    title={openInFolderLabel}
+                    aria-label={openInFolderLabel}
                     onClick={() => window.ytDownloader.openPath(splitOutputDir)}
                   >
-                    Mở Finder
+                    <FolderOpen size={14} />
                   </button>
                 )}
                 <button
@@ -2179,9 +2219,11 @@ export default function SplitMp3Tab({ defaultInputDir, hasFfmpeg }: SplitMp3TabP
               <button
                 type="button"
                 className="btn-ghost"
+                title={openInFolderLabel}
+                aria-label={openInFolderLabel}
                 onClick={() => window.ytDownloader.showInFinder(exportedFiles[0])}
               >
-                Mở trong Finder
+                <FolderOpen size={14} />
               </button>
             </div>
           )}

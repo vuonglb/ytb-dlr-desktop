@@ -29,6 +29,7 @@ export interface VideoInfo {
 export interface DownloadRequest {
   url: string;
   platform: Platform;
+  isVertical?: boolean;
   title: string;
   customFileName?: string;
   thumbnail: string;
@@ -46,6 +47,7 @@ export interface DownloadTask {
   id: string;
   url: string;
   platform: Platform;
+  isVertical?: boolean;
   title: string;
   customFileName?: string;
   thumbnail: string;

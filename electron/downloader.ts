@@ -37,6 +37,7 @@ export interface VideoInfo {
 export interface DownloadRequest {
   url: string;
   platform: Platform;
+  isVertical?: boolean;
   title: string;
   customFileName?: string;
   thumbnail: string;
@@ -54,6 +55,7 @@ export interface DownloadTask {
   id: string;
   url: string;
   platform: Platform;
+  isVertical: boolean;
   title: string;
   customFileName: string;
   thumbnail: string;
@@ -760,6 +762,7 @@ export class DownloadManager {
       id: crypto.randomUUID(),
       url: request.url,
       platform: request.platform || detectPlatform(request.url),
+      isVertical: Boolean(request.isVertical),
       title: request.title,
       customFileName: (request.customFileName || '').trim(),
       thumbnail: request.thumbnail,
@@ -973,16 +976,20 @@ export class DownloadManager {
       );
     } else {
       const container = task.format === 'mkv' ? 'mkv' : 'mp4';
+      const dim = task.isVertical ? 'width' : 'height';
       let formatSpec = 'bv*+ba/b';
       if (task.quality !== 'best' && /^\d+$/.test(task.quality)) {
         const h = task.quality;
         if (container === 'mp4') {
-          formatSpec = `(bv*[height<=${h}][ext=mp4]/bv*[width<=${h}][ext=mp4]/bv*[height<=${h}]/bv*[width<=${h}])+ba/b[height<=${h}]/b[width<=${h}]/best`;
+          formatSpec = `bv*[${dim}<=${h}][vcodec^=avc1]+ba[acodec^=mp4a]/bv*[${dim}<=${h}][ext=mp4]+ba[ext=m4a]/bv*[${dim}<=${h}]+ba[acodec^=mp4a]/bv*[${dim}<=${h}]+ba/b[${dim}<=${h}]/best`;
         } else {
-          formatSpec = `(bv*[height<=${h}]/bv*[width<=${h}])+ba/b[height<=${h}]/b[width<=${h}]/best`;
+          formatSpec = `(bv*[${dim}<=${h}])+ba/b[${dim}<=${h}]/best`;
         }
       } else if (container === 'mp4' && task.platform !== 'tiktok') {
-        formatSpec = 'bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b';
+        formatSpec =
+          'bv*[vcodec^=avc1]+ba[acodec^=mp4a]/bv*[ext=mp4]+ba[ext=m4a]/bv*+ba[acodec^=mp4a]/bv*+ba/b';
+      } else if (container === 'mp4' && task.platform === 'tiktok') {
+        formatSpec = 'bv*[vcodec^=avc1]+ba[acodec^=mp4a]/b[vcodec^=avc1]/bv*+ba/b';
       }
 
       args.push('-f', formatSpec, '--merge-output-format', container);

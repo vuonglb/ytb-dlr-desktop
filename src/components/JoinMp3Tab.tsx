@@ -98,6 +98,9 @@ export default function JoinMp3Tab({ outputDir, hasFfmpeg }: JoinMp3TabProps) {
     }
   };
 
+  const isMac = (window.ytDownloader?.platform ?? 'darwin') === 'darwin';
+  const openInFolderLabel = isMac ? 'Mở trong Finder' : 'Mở trong File Explorer';
+
   const totalDuration =
     files.reduce((acc, f) => acc + f.duration, 0) +
     (files.length > 1 ? (files.length - 1) * gapSeconds : 0);
@@ -265,9 +268,11 @@ export default function JoinMp3Tab({ outputDir, hasFfmpeg }: JoinMp3TabProps) {
               <button
                 type="button"
                 className="btn-ghost"
+                title={openInFolderLabel}
+                aria-label={openInFolderLabel}
                 onClick={() => window.ytDownloader.showInFinder(outputPath)}
               >
-                Mở trong Finder
+                <FolderOpen size={14} />
               </button>
             </div>
           )}
