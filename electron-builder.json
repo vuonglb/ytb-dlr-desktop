@@ -2,7 +2,7 @@
   "appId": "com.vuonglb.ytbdownloader",
   "productName": "YouTube Downloader",
   "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
-  "compression": "maximum",
+  "compression": "normal",
   "electronLanguages": ["en", "vi"],
   "afterPack": "./scripts/adhoc-sign.mjs",
   "directories": {
@@ -36,12 +36,22 @@
   "win": {
     "target": [
       {
-        "target": "portable",
+        "target": "nsis",
+        "arch": ["x64"]
+      },
+      {
+        "target": "zip",
         "arch": ["x64"]
       }
     ]
   },
-  "portable": {
-    "artifactName": "${productName}-${version}-win-${arch}-portable.${ext}"
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "perMachine": false,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "YouTube Downloader",
+    "artifactName": "${productName}-${version}-win-${arch}-setup.${ext}"
   }
 }

@@ -1,4 +1,4 @@
-import { execFile, spawn, ChildProcess } from 'node:child_process';
+import { execFile, execFileSync, spawn, ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -96,10 +96,11 @@ export interface YtDlpUpdateResult {
 const IS_WIN = process.platform === 'win32';
 const YT_DLP_MACOS_ZIP_URL =
   'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos.zip';
-const YT_DLP_WIN_EXE_URL =
-  'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe';
+const YT_DLP_WIN_ZIP_URL =
+  'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_win.zip';
 const VIDEO_INFO_CACHE_TTL_MS = 5 * 60 * 1000;
 const videoInfoCache = new Map<string, { info: VideoInfo; expiresAt: number }>();
+const versionCache = new Map<string, string>();
 
 let configuredUserDataDir: string | null = null;
 let configuredBundledBinDir: string | null = null;
@@ -206,7 +207,10 @@ function resolveBinary(name: string): { path: string | null; source: BinarySourc
   const userCandidates =
     name === 'yt-dlp'
       ? IS_WIN
-        ? [path.join(getUserBinDir(), 'yt-dlp.exe')]
+        ? [
+            path.join(getUserBinDir(), 'yt-dlp-dir', 'yt-dlp.exe'),
+            path.join(getUserBinDir(), 'yt-dlp.exe'),
+          ]
         : [
             path.join(getUserBinDir(), 'yt-dlp-dir', 'yt-dlp_macos'),
             path.join(getUserBinDir(), 'yt-dlp'),
@@ -222,7 +226,10 @@ function resolveBinary(name: string): { path: string | null; source: BinarySourc
   const bundledCandidates =
     name === 'yt-dlp'
       ? IS_WIN
-        ? [path.join(getBundledBinDir(), 'yt-dlp.exe')]
+        ? [
+            path.join(getBundledBinDir(), 'yt-dlp-dir', 'yt-dlp.exe'),
+            path.join(getBundledBinDir(), 'yt-dlp.exe'),
+          ]
         : [
             path.join(getBundledBinDir(), 'yt-dlp-dir', 'yt-dlp_macos'),
             path.join(getBundledBinDir(), 'yt-dlp'),
@@ -272,9 +279,29 @@ function buildEnhancedEnv(): NodeJS.ProcessEnv {
   };
 }
 
-function runVersionCommand(binaryPath: string): Promise<string | null> {
+function getBinaryVersionCacheKey(binaryPath: string): string | null {
+  try {
+    const stat = fs.statSync(binaryPath);
+    return `${binaryPath}|${stat.mtimeMs}|${stat.size}`;
+  } catch {
+    return null;
+  }
+}
+
+function runVersionCommand(binaryPath: string, useCache = true): Promise<string | null> {
+  const cacheKey = useCache ? getBinaryVersionCacheKey(binaryPath) : null;
+  if (cacheKey) {
+    const cached = versionCache.get(cacheKey);
+    if (cached) {
+      return Promise.resolve(cached);
+    }
+  }
+
   return new Promise((resolve) => {
-    const proc = spawn(binaryPath, ['--version'], { env: buildEnhancedEnv() });
+    const proc = spawn(binaryPath, ['--version'], {
+      env: buildEnhancedEnv(),
+      windowsHide: true,
+    });
     let stdout = '';
     proc.stdout.on('data', (chunk: Buffer) => {
       stdout += chunk.toString();
@@ -282,7 +309,11 @@ function runVersionCommand(binaryPath: string): Promise<string | null> {
     proc.on('error', () => resolve(null));
     proc.on('close', (code) => {
       if (code === 0) {
-        resolve(stdout.trim().split('\n')[0] || null);
+        const version = stdout.trim().split('\n')[0] || null;
+        if (version && cacheKey) {
+          versionCache.set(cacheKey, version);
+        }
+        resolve(version);
       } else {
         resolve(null);
       }
@@ -315,6 +346,75 @@ export async function checkDependencies(): Promise<DependencyStatus> {
   };
 }
 
+async function extractZipWindows(zipPath: string, destDir: string): Promise<void> {
+  try {
+    await execFileAsync('tar.exe', ['-xf', zipPath, '-C', destDir], {
+      windowsHide: true,
+    });
+  } catch {
+    await execFileAsync(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        'Expand-Archive -LiteralPath $env:YT_ZIP_SRC -DestinationPath $env:YT_ZIP_DST -Force',
+      ],
+      {
+        windowsHide: true,
+        env: { ...process.env, YT_ZIP_SRC: zipPath, YT_ZIP_DST: destDir },
+      }
+    );
+  }
+}
+
+function killProcessTree(proc: ChildProcess, sync = false): void {
+  if (IS_WIN && proc.pid) {
+    if (sync) {
+      try {
+        execFileSync('taskkill', ['/pid', String(proc.pid), '/T', '/F'], {
+          windowsHide: true,
+          stdio: 'ignore',
+        });
+      } catch {
+        // ignore if process already exited
+      }
+      return;
+    }
+
+    try {
+      const killer = spawn('taskkill', ['/pid', String(proc.pid), '/T', '/F'], {
+        windowsHide: true,
+        stdio: 'ignore',
+      });
+      killer.on('error', () => {
+        // ignore spawn failure
+      });
+    } catch {
+      // ignore if process already exited
+    }
+    return;
+  }
+
+  try {
+    proc.kill('SIGTERM');
+  } catch {
+    return;
+  }
+
+  if (!sync) {
+    setTimeout(() => {
+      if (!proc.killed) {
+        try {
+          proc.kill('SIGKILL');
+        } catch {
+          // ignore
+        }
+      }
+    }, 2000);
+  }
+}
+
 export async function updateYtDlp(): Promise<YtDlpUpdateResult> {
   const before = await checkDependencies();
   const userBinDir = getUserBinDir();
@@ -323,35 +423,52 @@ export async function updateYtDlp(): Promise<YtDlpUpdateResult> {
   const stamp = Date.now();
 
   if (IS_WIN) {
-    const tempExePath = path.join(userBinDir, `yt-dlp-${stamp}.tmp.exe`);
-    const targetExePath = path.join(userBinDir, 'yt-dlp.exe');
+    const tempZipPath = path.join(userBinDir, `yt-dlp-${stamp}.zip`);
+    const tempDirPath = path.join(userBinDir, `yt-dlp-dir.tmp-${stamp}`);
+    const targetDirPath = path.join(userBinDir, 'yt-dlp-dir');
+    const legacySingleFilePath = path.join(userBinDir, 'yt-dlp.exe');
+
     try {
-      const response = await fetch(YT_DLP_WIN_EXE_URL, {
+      const response = await fetch(YT_DLP_WIN_ZIP_URL, {
         redirect: 'follow',
         headers: { 'User-Agent': 'YouTube-Downloader-App' },
       });
       if (!response.ok) {
-        throw new Error(`Không thể tải yt-dlp.exe từ GitHub (HTTP ${response.status}).`);
+        throw new Error(`Không thể tải yt-dlp_win.zip từ GitHub (HTTP ${response.status}).`);
       }
       const buffer = Buffer.from(await response.arrayBuffer());
       if (buffer.length < 1_000_000) {
-        throw new Error('File yt-dlp.exe tải về không hợp lệ.');
+        throw new Error('File yt-dlp_win.zip tải về không hợp lệ.');
       }
-      fs.writeFileSync(tempExePath, buffer);
-      const verifiedVersion = await runVersionCommand(tempExePath);
+
+      fs.writeFileSync(tempZipPath, buffer);
+      fs.mkdirSync(tempDirPath, { recursive: true });
+      await extractZipWindows(tempZipPath, tempDirPath);
+
+      const tempBinaryPath = path.join(tempDirPath, 'yt-dlp.exe');
+      if (!fs.existsSync(tempBinaryPath)) {
+        throw new Error('Không tìm thấy tệp thực thi yt-dlp.exe trong gói cập nhật.');
+      }
+
+      const verifiedVersion = await runVersionCommand(tempBinaryPath, false);
       if (!verifiedVersion) {
         throw new Error('Không thể xác minh bản yt-dlp.exe mới tải về.');
       }
-      fs.rmSync(targetExePath, { force: true });
-      fs.renameSync(tempExePath, targetExePath);
+
+      fs.rmSync(targetDirPath, { recursive: true, force: true });
+      fs.renameSync(tempDirPath, targetDirPath);
+      fs.rmSync(legacySingleFilePath, { force: true });
+      versionCache.clear();
+
       return {
         previousVersion: before.ytDlpVersion,
         currentVersion: verifiedVersion,
         updated: before.ytDlpVersion !== verifiedVersion,
-        path: targetExePath,
+        path: path.join(targetDirPath, 'yt-dlp.exe'),
       };
     } finally {
-      fs.rmSync(tempExePath, { force: true });
+      fs.rmSync(tempZipPath, { force: true });
+      fs.rmSync(tempDirPath, { recursive: true, force: true });
     }
   }
 
@@ -388,7 +505,7 @@ export async function updateYtDlp(): Promise<YtDlpUpdateResult> {
     }
     fs.chmodSync(tempBinaryPath, 0o755);
 
-    const verifiedVersion = await runVersionCommand(tempBinaryPath);
+    const verifiedVersion = await runVersionCommand(tempBinaryPath, false);
     if (!verifiedVersion) {
       throw new Error('Không thể xác minh bản yt-dlp mới tải về.');
     }
@@ -396,6 +513,7 @@ export async function updateYtDlp(): Promise<YtDlpUpdateResult> {
     fs.rmSync(targetDirPath, { recursive: true, force: true });
     fs.renameSync(tempDirPath, targetDirPath);
     fs.rmSync(legacySingleFilePath, { force: true });
+    versionCache.clear();
 
     return {
       previousVersion: before.ytDlpVersion,
@@ -459,7 +577,10 @@ export async function fetchVideoInfo(url: string): Promise<VideoInfo> {
     }
     args.push(trimmedUrl);
 
-    const proc = spawn(ytDlpPath, args, { env: buildEnhancedEnv() });
+    const proc = spawn(ytDlpPath, args, {
+      env: buildEnhancedEnv(),
+      windowsHide: true,
+    });
     let stdout = '';
     let stderr = '';
 
@@ -719,12 +840,7 @@ export class DownloadManager {
       task.speed = '';
       task.eta = '';
       this.activeProcesses.delete(taskId);
-      proc.kill('SIGTERM');
-      setTimeout(() => {
-        if (!proc.killed) {
-          proc.kill('SIGKILL');
-        }
-      }, 2000);
+      killProcessTree(proc, false);
     } else if (task.status === 'queued') {
       task.status = 'cancelled';
     }
@@ -765,9 +881,9 @@ export class DownloadManager {
     this.emitUpdate();
   }
 
-  public cancelAll(): void {
+  public cancelAll(sync = false): void {
     for (const [id, proc] of this.activeProcesses.entries()) {
-      proc.kill('SIGTERM');
+      killProcessTree(proc, sync);
       this.activeProcesses.delete(id);
     }
   }
@@ -896,7 +1012,10 @@ export class DownloadManager {
     task.error = null;
     this.emitUpdate();
 
-    const proc = spawn(ytDlpPath, args, { env: buildEnhancedEnv() });
+    const proc = spawn(ytDlpPath, args, {
+      env: buildEnhancedEnv(),
+      windowsHide: true,
+    });
     this.activeProcesses.set(task.id, proc);
 
     let stderrBuffer = '';

@@ -136,7 +136,7 @@ function getFfmpegOrThrow(): string {
 function runFfmpeg(args: string[]): Promise<{ stdout: string; stderr: string }> {
   const ffmpegPath = getFfmpegOrThrow();
   return new Promise((resolve, reject) => {
-    const proc = spawn(ffmpegPath, args);
+    const proc = spawn(ffmpegPath, args, { windowsHide: true });
     let stdout = '';
     let stderr = '';
 
@@ -180,7 +180,9 @@ export async function probeAudioFile(filePath: string): Promise<AudioFileInfo> {
   const stat = fs.statSync(filePath);
 
   const duration = await new Promise<number>((resolve) => {
-    const proc = spawn(ffmpegPath, ['-hide_banner', '-i', filePath]);
+    const proc = spawn(ffmpegPath, ['-hide_banner', '-i', filePath], {
+      windowsHide: true,
+    });
     let stderr = '';
     proc.stderr.on('data', (chunk: Buffer) => {
       stderr += chunk.toString();
@@ -204,20 +206,24 @@ export async function getAudioHistogram(filePath: string, bars = 140): Promise<n
   const sampleRate = 1000;
 
   return new Promise((resolve) => {
-    const proc = spawn(ffmpegPath, [
-      '-hide_banner',
-      '-v',
-      'error',
-      '-i',
-      filePath,
-      '-ac',
-      '1',
-      '-ar',
-      String(sampleRate),
-      '-f',
-      's16le',
-      '-',
-    ]);
+    const proc = spawn(
+      ffmpegPath,
+      [
+        '-hide_banner',
+        '-v',
+        'error',
+        '-i',
+        filePath,
+        '-ac',
+        '1',
+        '-ar',
+        String(sampleRate),
+        '-f',
+        's16le',
+        '-',
+      ],
+      { windowsHide: true }
+    );
 
     const chunks: Buffer[] = [];
     proc.stdout.on('data', (chunk: Buffer) => {
@@ -441,20 +447,24 @@ async function detectMinEnergySegments(
   const totalDuration = info.duration;
 
   const raw = await new Promise<Buffer>((resolve, reject) => {
-    const proc = spawn(ffmpegPath, [
-      '-hide_banner',
-      '-v',
-      'error',
-      '-i',
-      options.filePath,
-      '-ac',
-      '1',
-      '-ar',
-      String(sampleRate),
-      '-f',
-      's16le',
-      '-',
-    ]);
+    const proc = spawn(
+      ffmpegPath,
+      [
+        '-hide_banner',
+        '-v',
+        'error',
+        '-i',
+        options.filePath,
+        '-ac',
+        '1',
+        '-ar',
+        String(sampleRate),
+        '-f',
+        's16le',
+        '-',
+      ],
+      { windowsHide: true }
+    );
     const chunks: Buffer[] = [];
     proc.stdout.on('data', (chunk: Buffer) => chunks.push(chunk));
     proc.on('error', (err) => reject(new Error(`Không thể chạy FFmpeg: ${err.message}`)));

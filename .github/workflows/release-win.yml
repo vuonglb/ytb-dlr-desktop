@@ -38,7 +38,7 @@ jobs:
       - name: Prepare bundled yt-dlp & ffmpeg binaries
         run: npm run prepare:bins
 
-      - name: Build Windows Portable (.exe)
+      - name: Build Windows NSIS Setup & ZIP
         run: npm run build:win -- --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
@@ -47,7 +47,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: release-windows
-          path: release/*.exe
+          path: |
+            release/*.exe
+            release/*.zip
           if-no-files-found: ignore
 
       - name: Resolve release tag
@@ -74,4 +76,6 @@ jobs:
           tag_name: ${{ steps.meta.outputs.tag }}
           prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
           generate_release_notes: true
-          files: release/*.exe
+          files: |
+            release/*.exe
+            release/*.zip

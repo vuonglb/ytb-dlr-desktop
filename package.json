@@ -1,6 +1,6 @@
 {
   "name": "youtube-downloader",
-  "version": "0.0.1-beta",
+  "version": "0.0.2-beta",
   "description": "macOS & Windows Desktop App to download YouTube & TikTok Video/Audio and Split/Join MP3",
   "author": "vuonglb",
   "license": "GPL-3.0",

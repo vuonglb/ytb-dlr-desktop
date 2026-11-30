@@ -1,4 +1,4 @@
-# Media Downloader (`v0.0.1-beta`)
+# Media Downloader (`v0.0.2-beta`)
 
 Ứng dụng desktop đa nền tảng (**macOS & Windows**) xây dựng bằng **Electron + React + TypeScript**, tích hợp sẵn `yt-dlp` và `FFmpeg`:
 
@@ -35,7 +35,7 @@ npm run prepare:bins
 npm run build:mac
 ```
 
-### Windows (`.exe` NSIS installer & Portable)
+### Windows (`.exe` NSIS installer & `.zip`)
 ```bash
 npm run prepare:bins
 npm run build:win

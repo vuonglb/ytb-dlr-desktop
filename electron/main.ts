@@ -37,6 +37,11 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+}
+
 let mainWindow: BrowserWindow | null = null;
 let downloadManager: DownloadManager | null = null;
 
@@ -88,6 +93,7 @@ function createWindow(): void {
     height: 740,
     minWidth: 420,
     minHeight: 520,
+    show: false,
     title: `YouTube Downloader v${app.getVersion()}`,
     ...(isMac
       ? {
@@ -111,6 +117,10 @@ function createWindow(): void {
   } else {
     mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
   }
+
+  mainWindow.once('ready-to-show', () => {
+    mainWindow?.show();
+  });
 
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -270,87 +280,103 @@ function registerIpcHandlers(): void {
   });
 }
 
-app.whenReady().then(() => {
-  protocol.handle('media-file', (request) => {
-    const parsed = new URL(request.url);
-    const filePath = parsed.searchParams.get('path');
-    if (!filePath || !fs.existsSync(filePath)) {
-      return new Response('File not found', { status: 404 });
-    }
-
-    const stat = fs.statSync(filePath);
-    const fileSize = stat.size;
-    const ext = path.extname(filePath).toLowerCase();
-    const contentType =
-      ext === '.mp3'
-        ? 'audio/mpeg'
-        : ext === '.m4a'
-          ? 'audio/mp4'
-          : ext === '.wav'
-            ? 'audio/wav'
-            : 'application/octet-stream';
-
-    const rangeHeader = request.headers.get('range');
-    if (rangeHeader) {
-      const match = rangeHeader.match(/bytes=(\d*)-(\d*)/);
-      if (match) {
-        const start = match[1] ? Number.parseInt(match[1], 10) : 0;
-        const end = match[2] ? Math.min(Number.parseInt(match[2], 10), fileSize - 1) : fileSize - 1;
-        if (start >= fileSize || start > end) {
-          return new Response(null, {
-            status: 416,
-            headers: { 'Content-Range': `bytes */${fileSize}` },
-          });
-        }
-        const chunkSize = end - start + 1;
-        const stream = fs.createReadStream(filePath, { start, end });
-        return new Response(Readable.toWeb(stream) as ReadableStream, {
-          status: 206,
-          headers: {
-            'Content-Type': contentType,
-            'Content-Length': String(chunkSize),
-            'Content-Range': `bytes ${start}-${end}/${fileSize}`,
-            'Accept-Ranges': 'bytes',
-            'Access-Control-Allow-Origin': '*',
-          },
-        });
+if (gotSingleInstanceLock) {
+  app.on('second-instance', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) {
+        mainWindow.restore();
       }
-    }
-
-    const stream = fs.createReadStream(filePath);
-    return new Response(Readable.toWeb(stream) as ReadableStream, {
-      status: 200,
-      headers: {
-        'Content-Type': contentType,
-        'Content-Length': String(fileSize),
-        'Accept-Ranges': 'bytes',
-        'Access-Control-Allow-Origin': '*',
-      },
-    });
-  });
-
-  const bundledBinDir = app.isPackaged
-    ? path.join(process.resourcesPath, 'bin')
-    : path.join(__dirname, '..', 'resources', 'bin');
-  configureBinaryPaths(app.getPath('userData'), bundledBinDir);
-  nativeTheme.themeSource = loadThemeMode();
-
-  registerIpcHandlers();
-  createWindow();
-
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
+      if (!mainWindow.isVisible()) {
+        mainWindow.show();
+      }
+      mainWindow.focus();
+    } else if (app.isReady()) {
       createWindow();
     }
   });
-});
 
-app.on('before-quit', () => {
-  downloadManager?.cancelAll();
-});
+  app.whenReady().then(() => {
+    protocol.handle('media-file', (request) => {
+      const parsed = new URL(request.url);
+      const filePath = parsed.searchParams.get('path');
+      if (!filePath || !fs.existsSync(filePath)) {
+        return new Response('File not found', { status: 404 });
+      }
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
-    app.quit();
-  }
-});
+      const stat = fs.statSync(filePath);
+      const fileSize = stat.size;
+      const ext = path.extname(filePath).toLowerCase();
+      const contentType =
+        ext === '.mp3'
+          ? 'audio/mpeg'
+          : ext === '.m4a'
+            ? 'audio/mp4'
+            : ext === '.wav'
+              ? 'audio/wav'
+              : 'application/octet-stream';
+
+      const rangeHeader = request.headers.get('range');
+      if (rangeHeader) {
+        const match = rangeHeader.match(/bytes=(\d*)-(\d*)/);
+        if (match) {
+          const start = match[1] ? Number.parseInt(match[1], 10) : 0;
+          const end = match[2] ? Math.min(Number.parseInt(match[2], 10), fileSize - 1) : fileSize - 1;
+          if (start >= fileSize || start > end) {
+            return new Response(null, {
+              status: 416,
+              headers: { 'Content-Range': `bytes */${fileSize}` },
+            });
+          }
+          const chunkSize = end - start + 1;
+          const stream = fs.createReadStream(filePath, { start, end });
+          return new Response(Readable.toWeb(stream) as ReadableStream, {
+            status: 206,
+            headers: {
+              'Content-Type': contentType,
+              'Content-Length': String(chunkSize),
+              'Content-Range': `bytes ${start}-${end}/${fileSize}`,
+              'Accept-Ranges': 'bytes',
+              'Access-Control-Allow-Origin': '*',
+            },
+          });
+        }
+      }
+
+      const stream = fs.createReadStream(filePath);
+      return new Response(Readable.toWeb(stream) as ReadableStream, {
+        status: 200,
+        headers: {
+          'Content-Type': contentType,
+          'Content-Length': String(fileSize),
+          'Accept-Ranges': 'bytes',
+          'Access-Control-Allow-Origin': '*',
+        },
+      });
+    });
+
+    const bundledBinDir = app.isPackaged
+      ? path.join(process.resourcesPath, 'bin')
+      : path.join(__dirname, '..', 'resources', 'bin');
+    configureBinaryPaths(app.getPath('userData'), bundledBinDir);
+    nativeTheme.themeSource = loadThemeMode();
+
+    registerIpcHandlers();
+    createWindow();
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        createWindow();
+      }
+    });
+  });
+
+  app.on('before-quit', () => {
+    downloadManager?.cancelAll(true);
+  });
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') {
+      app.quit();
+    }
+  });
+}
