@@ -14,8 +14,8 @@ import {
   setProxy,
   updateYtDlp,
 } from './downloader';
-import type { AudioRuntime } from './audio/runtime';
-import type { DetectSegmentsOptions, JoinMp3Request, SplitSegmentsRequest } from './audio/types';
+import type { AudioRuntime } from '@vuonglb/audio-core';
+import type { DetectSegmentsOptions, JoinMp3Request, SplitSegmentsRequest } from './audioTools';
 import {
   checkExistingMp3Files,
   prepareJoinOutput,

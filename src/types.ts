@@ -1,3 +1,18 @@
+import type {
+  AudioFileInfo,
+  ConflictMode,
+  DetectMethod,
+  DetectSegmentsOptions as CoreDetectSegmentsOptions,
+  DetectSegmentsResult,
+  EqPreset,
+  JoinMp3Request as CoreJoinMp3Request,
+  SplitSegmentsRequest as CoreSplitSegmentsRequest,
+  SuggestedSegment,
+  UsedDetectMethod,
+  VoiceFilterMode,
+  VolumeMode,
+} from '@vuonglb/audio-core';
+
 export type Platform = 'youtube' | 'tiktok' | 'other';
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type DownloadMode = 'video' | 'audio';
@@ -87,98 +102,31 @@ export interface YtDlpUpdateResult {
   path: string;
 }
 
-export interface AudioFileInfo {
+export type {
+  AudioFileInfo,
+  ConflictMode,
+  DetectMethod,
+  DetectSegmentsResult,
+  EqPreset,
+  SuggestedSegment,
+  UsedDetectMethod,
+  VoiceFilterMode,
+  VolumeMode,
+};
+
+export interface DetectSegmentsOptions extends CoreDetectSegmentsOptions {
   filePath: string;
-  fileName: string;
-  duration: number;
-  sizeBytes: number;
 }
 
-export interface SuggestedSegment {
-  id: string;
-  name: string;
-  start: number;
-  end: number;
-  duration: number;
-}
-
-export type DetectMethod = 'auto' | 'chapters' | 'silence' | 'min-energy';
-export type UsedDetectMethod = 'chapters' | 'silence' | 'min-energy';
-
-export interface DetectSegmentsOptions {
-  filePath: string;
-  method?: DetectMethod;
-  noiseDb?: number;
-  minSilenceSec?: number;
-  minEnergyRatio?: number;
-  minTrackSec?: number;
-}
-
-export interface DetectSegmentsResult {
-  duration: number;
-  segments: SuggestedSegment[];
-  silenceCount: number;
-  usedMethod: UsedDetectMethod;
-}
-
-export type EqPreset =
-  | 'flat'
-  | 'acoustic'
-  | 'classical'
-  | 'dance'
-  | 'deep'
-  | 'electronic'
-  | 'hip-hop'
-  | 'increase-bass'
-  | 'increase-treble'
-  | 'increase-vocals'
-  | 'jazz'
-  | 'latin'
-  | 'loudness'
-  | 'lounge'
-  | 'piano'
-  | 'pop'
-  | 'r-and-b'
-  | 'reduce-bass'
-  | 'reduce-treble'
-  | 'rock'
-  | 'small-speakers'
-  | 'spoken-word';
-export type VolumeMode = 'normal' | 'boost-low' | 'boost-high' | 'soft' | 'normalize';
-export type VoiceFilterMode = 'none' | 'denoise' | 'karaoke' | 'radio' | 'underwater';
-
-export interface AudioEffectsOptions {
-  eqPreset: EqPreset;
-  fadeInSec: number;
-  fadeOutSec: number;
-  speed: number;
-  volumeMode?: VolumeMode;
-  voiceFilter?: VoiceFilterMode;
-}
-
-export interface SplitSegmentInput {
-  name: string;
-  start: number;
-  end: number;
-  effects?: AudioEffectsOptions;
-}
-
-export type ConflictMode = 'error' | 'overwrite' | 'rename';
-
-export interface SplitSegmentsRequest {
+export interface SplitSegmentsRequest extends CoreSplitSegmentsRequest {
   filePath: string;
   outputDir: string;
-  segments: SplitSegmentInput[];
-  effects?: AudioEffectsOptions;
   conflictMode?: ConflictMode;
 }
 
-export interface JoinMp3Request {
+export interface JoinMp3Request extends CoreJoinMp3Request {
   filePaths: string[];
   outputDir: string;
-  outputFileName: string;
-  mode: 'fast' | 'normalize';
-  gapSeconds: number;
 }
 
 export interface YtDownloaderAPI {

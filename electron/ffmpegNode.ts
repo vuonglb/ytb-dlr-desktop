@@ -3,25 +3,29 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  buildConcatFileList,
   buildJoinFastArgs,
   buildJoinNormalizeArgs,
   buildMetadataArgs,
+  buildMp3FileName,
   buildPcmArgs,
   buildProbeArgs,
   buildSilenceDetectArgs,
   buildSplitArgs,
-  buildConcatFileList,
-} from './audio/ffmpeg/args';
-import {
   detectChaptersFromMetadata,
   detectSilenceFromStderr,
+  histogramFromPcm,
   parseDurationFromFfmpegStderr,
-} from './audio/ffmpeg/parse';
-import { buildMp3FileName, sanitizeFilename } from './audio/filenames';
-import { histogramFromPcm } from './audio/pcm/histogram';
-import { segmentsFromMinEnergyPcm } from './audio/pcm/minEnergy';
-import type { AudioBytes, AudioRuntime, RuntimeDetectOptions, RuntimeJoinRequest, RuntimeSplitRequest } from './audio/runtime';
-import type { AudioFileInfo, DetectSegmentsResult } from './audio/types';
+  sanitizeFilename,
+  segmentsFromMinEnergyPcm,
+  type AudioBytes,
+  type AudioFileInfo,
+  type AudioRuntime,
+  type DetectSegmentsOptions,
+  type DetectSegmentsResult,
+  type JoinMp3Request,
+  type SplitSegmentsRequest,
+} from '@vuonglb/audio-core';
 
 const PCM_SAMPLE_RATE = 1000;
 
@@ -144,7 +148,7 @@ export function createNodeAudioRuntime(ffmpegPath: string): AudioRuntime {
       });
     },
 
-    async detectSegments(input: AudioBytes, options: RuntimeDetectOptions): Promise<DetectSegmentsResult> {
+    async detectSegments(input: AudioBytes, options: DetectSegmentsOptions): Promise<DetectSegmentsResult> {
       return withTempDir(async (dir) => {
         const filePath = path.join(dir, 'input');
         writeBytes(filePath, input.data);
@@ -199,7 +203,7 @@ export function createNodeAudioRuntime(ffmpegPath: string): AudioRuntime {
       });
     },
 
-    async split(input: AudioBytes, request: RuntimeSplitRequest): Promise<AudioBytes[]> {
+    async split(input: AudioBytes, request: SplitSegmentsRequest): Promise<AudioBytes[]> {
       if (!request.segments || request.segments.length === 0) {
         throw new Error('Chưa có đoạn nào được chọn để cắt.');
       }
@@ -225,7 +229,7 @@ export function createNodeAudioRuntime(ffmpegPath: string): AudioRuntime {
       });
     },
 
-    async join(inputs: AudioBytes[], request: RuntimeJoinRequest): Promise<AudioBytes> {
+    async join(inputs: AudioBytes[], request: JoinMp3Request): Promise<AudioBytes> {
       if (!inputs || inputs.length < 2) {
         throw new Error('Cần chọn ít nhất 2 file MP3 để ghép.');
       }

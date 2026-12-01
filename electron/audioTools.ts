@@ -1,25 +1,53 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildMp3FileName, sanitizeFilename } from './audio/filenames';
-import type { AudioBytes } from './audio/runtime';
-import type { JoinMp3Request, SplitSegmentsRequest } from './audio/types';
+import {
+  buildMp3FileName,
+  sanitizeFilename,
+  type AudioBytes,
+  type AudioEffectsOptions,
+  type AudioFileInfo,
+  type ConflictMode,
+  type DetectMethod,
+  type DetectSegmentsOptions as CoreDetectSegmentsOptions,
+  type DetectSegmentsResult,
+  type EqPreset,
+  type JoinMp3Request as CoreJoinMp3Request,
+  type SplitSegmentInput,
+  type SplitSegmentsRequest as CoreSplitSegmentsRequest,
+  type SuggestedSegment,
+  type UsedDetectMethod,
+  type VoiceFilterMode,
+  type VolumeMode,
+} from '@vuonglb/audio-core';
 
 export type {
   AudioEffectsOptions,
   AudioFileInfo,
   ConflictMode,
   DetectMethod,
-  DetectSegmentsOptions,
   DetectSegmentsResult,
   EqPreset,
-  JoinMp3Request,
   SplitSegmentInput,
-  SplitSegmentsRequest,
   SuggestedSegment,
   UsedDetectMethod,
   VoiceFilterMode,
   VolumeMode,
-} from './audio/types';
+};
+
+export interface DetectSegmentsOptions extends CoreDetectSegmentsOptions {
+  filePath: string;
+}
+
+export interface SplitSegmentsRequest extends CoreSplitSegmentsRequest {
+  filePath: string;
+  outputDir: string;
+  conflictMode?: ConflictMode;
+}
+
+export interface JoinMp3Request extends CoreJoinMp3Request {
+  filePaths: string[];
+  outputDir: string;
+}
 
 export function readAudioBytes(filePath: string): AudioBytes {
   return {
