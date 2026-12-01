@@ -1,0 +1,9 @@
+Input #0, mp3, from 'tone.mp3':
+  Duration: 00:01:00.00, start: 0.000000, bitrate: 128 kb/s
+    Stream #0:0: Audio: mp3, 44100 Hz, stereo, fltp, 128 kb/s
+[silencedetect @ 0x1] silence_start: 0
+[silencedetect @ 0x1] silence_end: 2 | silence_duration: 2
+[silencedetect @ 0x1] silence_start: 20
+[silencedetect @ 0x1] silence_end: 22 | silence_duration: 2
+[silencedetect @ 0x1] silence_start: 58
+[silencedetect @ 0x1] silence_end: 60 | silence_duration: 2
