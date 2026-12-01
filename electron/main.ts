@@ -14,24 +14,21 @@ import {
   setProxy,
   updateYtDlp,
 } from './downloader';
-import type { AudioRuntime } from '@vuonglb/audio-core';
 import type { DetectSegmentsOptions, JoinMp3Request, SplitSegmentsRequest } from './audioTools';
 import {
   checkExistingMp3Files,
   prepareJoinOutput,
   prepareSplitDir,
-  readAudioBytes,
   splitOutputPath,
-  writeAudioBytes,
 } from './audioTools';
-import { createNodeAudioRuntime } from './ffmpegNode';
+import { createNodeFileAudioEngine, type NodeFileAudioEngine } from './ffmpegNode';
 
-function audioRuntime(): AudioRuntime {
+function audioEngine(): NodeFileAudioEngine {
   const { ffmpegPath } = checkDependenciesSync();
   if (!ffmpegPath) {
     throw new Error('Không tìm thấy FFmpeg để xử lý audio.');
   }
-  return createNodeAudioRuntime(ffmpegPath);
+  return createNodeFileAudioEngine(ffmpegPath);
 }
 
 protocol.registerSchemesAsPrivileged([
@@ -293,40 +290,24 @@ function registerIpcHandlers(): void {
     if (result.canceled || result.filePaths.length === 0) {
       return [];
     }
-    const runtime = audioRuntime();
+    const engine = audioEngine();
     const infos = await Promise.all(
-      result.filePaths.map(async (filePath) => {
-        const stat = fs.statSync(filePath);
-        const info = await runtime.probe(readAudioBytes(filePath));
-        return {
-          filePath,
-          fileName: path.basename(filePath),
-          duration: info.duration,
-          sizeBytes: stat.size,
-        };
-      })
+      result.filePaths.map((filePath) => engine.probeFile(filePath))
     );
     return infos;
   });
 
   ipcMain.handle('audio:probe', async (_event, filePath: string) => {
-    const stat = fs.statSync(filePath);
-    const info = await audioRuntime().probe(readAudioBytes(filePath));
-    return {
-      filePath,
-      fileName: path.basename(filePath),
-      duration: info.duration,
-      sizeBytes: stat.size,
-    };
+    return audioEngine().probeFile(filePath);
   });
 
   ipcMain.handle('audio:histogram', async (_event, filePath: string, bars?: number) => {
-    return audioRuntime().histogram(readAudioBytes(filePath), bars);
+    return audioEngine().histogramFile(filePath, bars);
   });
 
   ipcMain.handle('audio:detect-segments', async (_event, options: DetectSegmentsOptions) => {
     const { filePath, ...detectOptions } = options;
-    return audioRuntime().detectSegments(readAudioBytes(filePath), detectOptions);
+    return audioEngine().detectSegmentsFile(filePath, detectOptions);
   });
 
   ipcMain.handle('audio:check-existing', (_event, outputDir: string, names: string[]) => {
@@ -335,35 +316,13 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('audio:split', async (_event, request: SplitSegmentsRequest) => {
     prepareSplitDir(request);
-    const runtime = audioRuntime();
-    const input = readAudioBytes(request.filePath);
-    const outputPaths: string[] = [];
-    for (let i = 0; i < request.segments.length; i++) {
-      const segment = request.segments[i];
-      if (!Number.isFinite(segment.start) || !Number.isFinite(segment.end) || segment.end <= segment.start) {
-        throw new Error(`Mốc thời gian không hợp lệ ở mục "${segment.name || i + 1}".`);
-      }
-      const outPath = splitOutputPath(request, i);
-      const [produced] = await runtime.split(input, {
-        segments: [segment],
-        effects: request.effects,
-      });
-      writeAudioBytes(outPath, produced.data);
-      outputPaths.push(outPath);
-    }
-    return outputPaths;
+    const outputPaths = request.segments.map((_, index) => splitOutputPath(request, index));
+    return audioEngine().splitFile(request.filePath, outputPaths, request);
   });
 
   ipcMain.handle('audio:join', async (_event, request: JoinMp3Request) => {
     const outPath = prepareJoinOutput(request);
-    const inputs = request.filePaths.map((filePath) => readAudioBytes(filePath));
-    const produced = await audioRuntime().join(inputs, {
-      outputFileName: request.outputFileName,
-      mode: request.mode,
-      gapSeconds: request.gapSeconds,
-    });
-    writeAudioBytes(outPath, produced.data);
-    return outPath;
+    return audioEngine().joinFiles(request.filePaths, outPath, request);
   });
 }
 

@@ -22,8 +22,16 @@
 ## Cài đặt & chạy từ mã nguồn
 
 ```bash
+# Nếu dùng local @vuonglb/audio-core, build core trước khi chạy desktop:
+npm --prefix ../ytb-dlr-core run build
+
 npm install
 npm run prepare:bins
+
+# Chạy chế độ dev (Vite HMR + Electron):
+npm run dev:desktop
+
+# Hoặc build bản production và chạy thử:
 npm start
 ```
 

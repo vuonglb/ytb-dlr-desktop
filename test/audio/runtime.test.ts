@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createNodeAudioRuntime } from '../../electron/ffmpegNode';
+import { createNodeAudioRuntime, createNodeFileAudioEngine } from '../../electron/ffmpegNode';
 
 const silentBytes = new Uint8Array([0, 0, 0, 0]);
 
@@ -14,5 +14,13 @@ describe('node audio runtime', () => {
     const runtime = createNodeAudioRuntime('/nonexistent/ffmpeg');
     const peaks = await runtime.histogram({ name: 'tone.mp3', data: silentBytes }, 8);
     expect(peaks).toEqual([]);
+  });
+
+  it('handles missing ffmpeg cleanly in direct file engine', async () => {
+    const engine = createNodeFileAudioEngine('/nonexistent/ffmpeg');
+    const info = await engine.probeFile('/nonexistent/tone.mp3');
+    expect(info.duration).toBe(0);
+    expect(info.fileName).toBe('tone.mp3');
+    expect(await engine.histogramFile('/nonexistent/tone.mp3', 8)).toEqual([]);
   });
 });
