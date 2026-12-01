@@ -33,6 +33,7 @@ import type {
   VoiceFilterMode,
   VolumeMode,
 } from '../types';
+import type { AudioClient, PlatformHost } from '../audioClient';
 
 const EQ_FREQUENCIES = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 
@@ -145,6 +146,8 @@ interface SplitMp3TabProps {
   defaultInputDir: string;
   hasFfmpeg: boolean;
   visualizerSlot?: HTMLDivElement | null;
+  audio: AudioClient;
+  host: PlatformHost;
 }
 
 interface EditableSegment extends SuggestedSegment {
@@ -209,15 +212,17 @@ export default function SplitMp3Tab({
   defaultInputDir,
   hasFfmpeg,
   visualizerSlot,
+  audio,
+  host,
 }: SplitMp3TabProps) {
   const [audioFile, setAudioFile] = useState<AudioFileInfo | null>(null);
   const [splitOutputDir, setSplitOutputDir] = useState<string>('');
-  const isMac = (window.ytDownloader?.platform ?? 'darwin') === 'darwin';
+  const isMac = (host.platform ?? 'darwin') === 'darwin';
   const openInFolderLabel = isMac ? 'Mở trong Finder' : 'Mở trong File Explorer';
 
   useEffect(() => {
-    window.ytDownloader
-      ?.getDefaultMusicDir()
+    host
+      .getDefaultMusicDir()
       .then((dir) => {
         if (dir) setSplitOutputDir(dir);
       })
@@ -233,7 +238,7 @@ export default function SplitMp3Tab({
   }, [defaultInputDir, splitOutputDir]);
 
   const handleSelectSplitOutputDir = async () => {
-    const selected = await window.ytDownloader.selectDirectory(splitOutputDir || defaultInputDir);
+    const selected = await host.pickOutputDir(splitOutputDir || defaultInputDir);
     if (selected) {
       setSplitOutputDir(selected);
     }
@@ -700,9 +705,9 @@ export default function SplitMp3Tab({
     setExportedFiles([]);
     setPendingConflict(null);
     try {
-      const files = await window.ytDownloader.selectAudioFiles(false, defaultInputDir);
-      if (files.length === 0) return;
-      const picked = files[0];
+      const pickedPaths = await host.pickAudioFiles(false, defaultInputDir);
+      if (pickedPaths.length === 0) return;
+      const picked = await audio.probe(pickedPaths[0]);
       setAudioFile(picked);
       setTotalDuration(picked.duration);
       setCurrentTime(0);
@@ -717,8 +722,8 @@ export default function SplitMp3Tab({
       setEditingSegmentId(null);
       setLastUsedMethod(null);
       setHistogramBars([]);
-      window.ytDownloader
-        .getAudioHistogram(picked.filePath, 140)
+      audio
+        .histogram(picked.filePath, 140)
         .then(setHistogramBars)
         .catch(() => {});
     } catch (err) {
@@ -895,8 +900,7 @@ export default function SplitMp3Tab({
     setExportedFiles([]);
 
     try {
-      const outputs = await window.ytDownloader.splitMp3Segments({
-        filePath: audioFile.filePath,
+      const outputs = await audio.split(audioFile.filePath, {
         outputDir: splitOutputDir,
         segments: targetSegments.map((seg) => ({
           name: seg.name,
@@ -951,7 +955,7 @@ export default function SplitMp3Tab({
     setErrorMsg(null);
     setPendingConflict(null);
 
-    const existing = await window.ytDownloader.checkExistingMp3Files(
+    const existing = await audio.checkExisting(
       splitOutputDir,
       targetSegments.map((s) => s.name)
     );
@@ -979,8 +983,7 @@ export default function SplitMp3Tab({
     setExportedFiles([]);
     setPendingConflict(null);
     try {
-      const result = await window.ytDownloader.detectMp3Segments({
-        filePath: audioFile.filePath,
+      const result = await audio.detectSegments(audioFile.filePath, {
         method: detectMethod,
         noiseDb,
         minSilenceSec,
@@ -1732,7 +1735,7 @@ export default function SplitMp3Tab({
                     className="btn-ghost"
                     title={openInFolderLabel}
                     aria-label={openInFolderLabel}
-                    onClick={() => window.ytDownloader.openPath(splitOutputDir)}
+                    onClick={() => host.openPath(splitOutputDir)}
                   >
                     <FolderOpen size={14} />
                   </button>
@@ -2221,7 +2224,7 @@ export default function SplitMp3Tab({
                 className="btn-ghost"
                 title={openInFolderLabel}
                 aria-label={openInFolderLabel}
-                onClick={() => window.ytDownloader.showInFinder(exportedFiles[0])}
+                onClick={() => host.reveal(exportedFiles[0])}
               >
                 <FolderOpen size={14} />
               </button>

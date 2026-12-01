@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Download,
@@ -24,6 +24,7 @@ import {
 import ErrorBoundary from './components/ErrorBoundary';
 import SplitMp3Tab from './components/SplitMp3Tab';
 import JoinMp3Tab from './components/JoinMp3Tab';
+import { createDesktopAudioClient, createDesktopPlatformHost } from './audioClient';
 import type {
   AudioFormat,
   DependencyStatus,
@@ -111,6 +112,8 @@ function isSelectableTask(task: DownloadTask): boolean {
 }
 
 export default function App() {
+  const audio = useMemo(() => createDesktopAudioClient(), []);
+  const host = useMemo(() => createDesktopPlatformHost(), []);
   const [activeTab, setActiveTab] = useState<'download' | 'split' | 'join'>('download');
   const [visitedTabs, setVisitedTabs] = useState<Set<'download' | 'split' | 'join'>>(
     () => new Set(['download'])
@@ -512,6 +515,8 @@ export default function App() {
                 defaultInputDir={outputDir}
                 hasFfmpeg={Boolean(deps?.ffmpegPath)}
                 visualizerSlot={visualizerSlot}
+                audio={audio}
+                host={host}
               />
             </ErrorBoundary>
           )}
@@ -520,7 +525,12 @@ export default function App() {
         <div className="tab-panel" hidden={activeTab !== 'join'}>
           {visitedTabs.has('join') && (
             <ErrorBoundary title="Không thể hiển thị tab Ghép MP3">
-              <JoinMp3Tab outputDir={outputDir} hasFfmpeg={Boolean(deps?.ffmpegPath)} />
+              <JoinMp3Tab
+                outputDir={outputDir}
+                hasFfmpeg={Boolean(deps?.ffmpegPath)}
+                audio={audio}
+                host={host}
+              />
             </ErrorBoundary>
           )}
         </div>

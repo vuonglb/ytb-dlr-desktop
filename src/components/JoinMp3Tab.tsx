@@ -11,10 +11,13 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { AudioFileInfo } from '../types';
+import type { AudioClient, PlatformHost } from '../audioClient';
 
 interface JoinMp3TabProps {
   outputDir: string;
   hasFfmpeg: boolean;
+  audio: AudioClient;
+  host: PlatformHost;
 }
 
 function formatTime(seconds: number): string {
@@ -40,7 +43,7 @@ function cleanError(err: unknown, fallback: string): string {
   return stripped || fallback;
 }
 
-export default function JoinMp3Tab({ outputDir, hasFfmpeg }: JoinMp3TabProps) {
+export default function JoinMp3Tab({ outputDir, hasFfmpeg, audio, host }: JoinMp3TabProps) {
   const [files, setFiles] = useState<AudioFileInfo[]>([]);
   const [outputFileName, setOutputFileName] = useState('merged_audio.mp3');
   const [joinMode, setJoinMode] = useState<'fast' | 'normalize'>('fast');
@@ -54,7 +57,9 @@ export default function JoinMp3Tab({ outputDir, hasFfmpeg }: JoinMp3TabProps) {
     setErrorMsg(null);
     setOutputPath(null);
     try {
-      const picked = await window.ytDownloader.selectAudioFiles(true);
+      const pickedPaths = await host.pickAudioFiles(true);
+      if (pickedPaths.length === 0) return;
+      const picked = await Promise.all(pickedPaths.map((filePath) => audio.probe(filePath)));
       if (picked.length === 0) return;
       setFiles((prev) => [...prev, ...picked]);
     } catch (err) {
@@ -83,13 +88,15 @@ export default function JoinMp3Tab({ outputDir, hasFfmpeg }: JoinMp3TabProps) {
     setErrorMsg(null);
     setOutputPath(null);
     try {
-      const resultPath = await window.ytDownloader.joinMp3Files({
-        filePaths: files.map((f) => f.filePath),
-        outputDir,
-        outputFileName: outputFileName.trim() || 'merged_audio.mp3',
-        mode: gapSeconds > 0 ? 'normalize' : joinMode,
-        gapSeconds,
-      });
+      const resultPath = await audio.join(
+        files.map((file) => file.filePath),
+        {
+          outputDir,
+          outputFileName: outputFileName.trim() || 'merged_audio.mp3',
+          mode: gapSeconds > 0 ? 'normalize' : joinMode,
+          gapSeconds,
+        }
+      );
       setOutputPath(resultPath);
     } catch (err) {
       setErrorMsg(cleanError(err, 'Ghép file MP3 thất bại.'));
@@ -98,7 +105,7 @@ export default function JoinMp3Tab({ outputDir, hasFfmpeg }: JoinMp3TabProps) {
     }
   };
 
-  const isMac = (window.ytDownloader?.platform ?? 'darwin') === 'darwin';
+  const isMac = (host.platform ?? 'darwin') === 'darwin';
   const openInFolderLabel = isMac ? 'Mở trong Finder' : 'Mở trong File Explorer';
 
   const totalDuration =
@@ -270,7 +277,7 @@ export default function JoinMp3Tab({ outputDir, hasFfmpeg }: JoinMp3TabProps) {
                 className="btn-ghost"
                 title={openInFolderLabel}
                 aria-label={openInFolderLabel}
-                onClick={() => window.ytDownloader.showInFinder(outputPath)}
+                onClick={() => host.reveal(outputPath)}
               >
                 <FolderOpen size={14} />
               </button>
