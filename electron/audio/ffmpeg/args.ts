@@ -115,6 +115,48 @@ export function buildSplitArgs(
   ];
 }
 
+export function buildProbeArgs(inputPath: string): string[] {
+  return ['-hide_banner', '-i', inputPath];
+}
+
+export function buildPcmArgs(inputPath: string, sampleRate: number): string[] {
+  return [
+    '-hide_banner',
+    '-v',
+    'error',
+    '-i',
+    inputPath,
+    '-ac',
+    '1',
+    '-ar',
+    String(sampleRate),
+    '-f',
+    's16le',
+    '-',
+  ];
+}
+
+export function buildMetadataArgs(inputPath: string): string[] {
+  return ['-hide_banner', '-v', 'error', '-i', inputPath, '-f', 'ffmetadata', '-'];
+}
+
+export function buildSilenceDetectArgs(
+  inputPath: string,
+  noiseDb: number,
+  minSilenceSec: number
+): string[] {
+  return [
+    '-hide_banner',
+    '-i',
+    inputPath,
+    '-af',
+    `silencedetect=noise=${noiseDb}dB:d=${minSilenceSec}`,
+    '-f',
+    'null',
+    '-',
+  ];
+}
+
 export function buildConcatFileList(filePaths: string[]): string {
   return filePaths.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join('\n');
 }

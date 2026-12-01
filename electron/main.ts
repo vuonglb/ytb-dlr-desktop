@@ -5,6 +5,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import {
   checkDependencies,
+  checkDependenciesSync,
   configureBinaryPaths,
   DownloadManager,
   DownloadRequest,
@@ -13,17 +14,25 @@ import {
   setProxy,
   updateYtDlp,
 } from './downloader';
+import type { AudioRuntime } from './audio/runtime';
+import type { DetectSegmentsOptions, JoinMp3Request, SplitSegmentsRequest } from './audio/types';
 import {
   checkExistingMp3Files,
-  detectMp3Segments,
-  DetectSegmentsOptions,
-  getAudioHistogram,
-  joinMp3Files,
-  JoinMp3Request,
-  probeAudioFile,
-  splitMp3Segments,
-  SplitSegmentsRequest,
+  prepareJoinOutput,
+  prepareSplitDir,
+  readAudioBytes,
+  splitOutputPath,
+  writeAudioBytes,
 } from './audioTools';
+import { createNodeAudioRuntime } from './ffmpegNode';
+
+function audioRuntime(): AudioRuntime {
+  const { ffmpegPath } = checkDependenciesSync();
+  if (!ffmpegPath) {
+    throw new Error('Không tìm thấy FFmpeg để xử lý audio.');
+  }
+  return createNodeAudioRuntime(ffmpegPath);
+}
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -284,20 +293,40 @@ function registerIpcHandlers(): void {
     if (result.canceled || result.filePaths.length === 0) {
       return [];
     }
-    const infos = await Promise.all(result.filePaths.map((p) => probeAudioFile(p)));
+    const runtime = audioRuntime();
+    const infos = await Promise.all(
+      result.filePaths.map(async (filePath) => {
+        const stat = fs.statSync(filePath);
+        const info = await runtime.probe(readAudioBytes(filePath));
+        return {
+          filePath,
+          fileName: path.basename(filePath),
+          duration: info.duration,
+          sizeBytes: stat.size,
+        };
+      })
+    );
     return infos;
   });
 
   ipcMain.handle('audio:probe', async (_event, filePath: string) => {
-    return probeAudioFile(filePath);
+    const stat = fs.statSync(filePath);
+    const info = await audioRuntime().probe(readAudioBytes(filePath));
+    return {
+      filePath,
+      fileName: path.basename(filePath),
+      duration: info.duration,
+      sizeBytes: stat.size,
+    };
   });
 
   ipcMain.handle('audio:histogram', async (_event, filePath: string, bars?: number) => {
-    return getAudioHistogram(filePath, bars);
+    return audioRuntime().histogram(readAudioBytes(filePath), bars);
   });
 
   ipcMain.handle('audio:detect-segments', async (_event, options: DetectSegmentsOptions) => {
-    return detectMp3Segments(options);
+    const { filePath, ...detectOptions } = options;
+    return audioRuntime().detectSegments(readAudioBytes(filePath), detectOptions);
   });
 
   ipcMain.handle('audio:check-existing', (_event, outputDir: string, names: string[]) => {
@@ -305,11 +334,36 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle('audio:split', async (_event, request: SplitSegmentsRequest) => {
-    return splitMp3Segments(request);
+    prepareSplitDir(request);
+    const runtime = audioRuntime();
+    const input = readAudioBytes(request.filePath);
+    const outputPaths: string[] = [];
+    for (let i = 0; i < request.segments.length; i++) {
+      const segment = request.segments[i];
+      if (!Number.isFinite(segment.start) || !Number.isFinite(segment.end) || segment.end <= segment.start) {
+        throw new Error(`Mốc thời gian không hợp lệ ở mục "${segment.name || i + 1}".`);
+      }
+      const outPath = splitOutputPath(request, i);
+      const [produced] = await runtime.split(input, {
+        segments: [segment],
+        effects: request.effects,
+      });
+      writeAudioBytes(outPath, produced.data);
+      outputPaths.push(outPath);
+    }
+    return outputPaths;
   });
 
   ipcMain.handle('audio:join', async (_event, request: JoinMp3Request) => {
-    return joinMp3Files(request);
+    const outPath = prepareJoinOutput(request);
+    const inputs = request.filePaths.map((filePath) => readAudioBytes(filePath));
+    const produced = await audioRuntime().join(inputs, {
+      outputFileName: request.outputFileName,
+      mode: request.mode,
+      gapSeconds: request.gapSeconds,
+    });
+    writeAudioBytes(outPath, produced.data);
+    return outPath;
   });
 }
 
