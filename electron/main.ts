@@ -102,8 +102,16 @@ function saveThemeMode(mode: ThemeMode): ThemeMode {
   return valid;
 }
 
+function getAppIconPath(): string | undefined {
+  const candidates = app.isPackaged
+    ? [path.join(__dirname, '../dist/icon.png')]
+    : [path.join(__dirname, '../public/icon.png'), path.join(__dirname, '../build/icon.png')];
+  return candidates.find((p) => fs.existsSync(p));
+}
+
 function createWindow(): void {
   const isMac = process.platform === 'darwin';
+  const appIconPath = getAppIconPath();
   mainWindow = new BrowserWindow({
     width: 980,
     height: 740,
@@ -111,6 +119,7 @@ function createWindow(): void {
     minHeight: 520,
     show: false,
     title: `YouTube Downloader v${app.getVersion()}`,
+    ...(appIconPath ? { icon: appIconPath } : {}),
     ...(isMac
       ? {
           titleBarStyle: 'hiddenInset' as const,
@@ -420,6 +429,13 @@ if (gotSingleInstanceLock) {
       : path.join(__dirname, '..', 'resources', 'bin');
     configureBinaryPaths(app.getPath('userData'), bundledBinDir);
     nativeTheme.themeSource = loadThemeMode();
+
+    if (!app.isPackaged && process.platform === 'darwin') {
+      const iconPath = getAppIconPath();
+      if (iconPath) {
+        app.dock?.setIcon(iconPath);
+      }
+    }
 
     registerIpcHandlers();
     createWindow();

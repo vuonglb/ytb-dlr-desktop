@@ -6,6 +6,7 @@
   "electronLanguages": ["en", "vi"],
   "afterPack": "./scripts/adhoc-sign.mjs",
   "directories": {
+    "buildResources": "build",
     "output": "release"
   },
   "files": [
@@ -24,6 +25,7 @@
     }
   ],
   "mac": {
+    "icon": "build/icon.icns",
     "category": "public.app-category.utilities",
     "target": [
       {
@@ -34,6 +36,7 @@
     "darkModeSupport": true
   },
   "win": {
+    "icon": "build/icon.ico",
     "target": [
       {
         "target": "nsis",
