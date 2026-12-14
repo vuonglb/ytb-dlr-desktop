@@ -380,6 +380,12 @@ body,
   border: 1px solid color-mix(in srgb, #06b6d4 35%, transparent);
 }
 
+.platform-facebook {
+  background: color-mix(in srgb, #1877f2 16%, var(--bg-surface));
+  color: light-dark(#155dfc, #60a5fa);
+  border: 1px solid color-mix(in srgb, #1877f2 35%, transparent);
+}
+
 .platform-other {
   background: var(--bg-surface);
   color: var(--text-secondary);

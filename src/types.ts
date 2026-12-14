@@ -13,7 +13,7 @@ import type {
   VolumeMode,
 } from '@vuonglb/audio-core';
 
-export type Platform = 'youtube' | 'tiktok' | 'other';
+export type Platform = 'youtube' | 'tiktok' | 'facebook' | 'other';
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type DownloadMode = 'video' | 'audio';
 export type VideoFormat = 'mp4' | 'mkv';

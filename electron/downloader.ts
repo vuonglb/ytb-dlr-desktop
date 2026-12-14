@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 
-export type Platform = 'youtube' | 'tiktok' | 'other';
+export type Platform = 'youtube' | 'tiktok' | 'facebook' | 'other';
 export type DownloadMode = 'video' | 'audio';
 export type VideoFormat = 'mp4' | 'mkv';
 export type AudioFormat = 'mp3' | 'm4a';
@@ -166,12 +166,25 @@ function formatYtDlpError(rawErr: string, url: string): string {
   if (/photo|slideshow|image/i.test(rawErr) && /tiktok/i.test(url)) {
     return 'Link TikTok này là bài đăng dạng ảnh (Photo Slideshow), hiện không hỗ trợ tải như video.';
   }
+  if (
+    /login|cookies|authentication|private|sign in|session/i.test(rawErr) &&
+    /facebook|fb\.watch|fb\.com/i.test(url)
+  ) {
+    return 'Facebook yêu cầu đăng nhập hoặc video ở chế độ riêng tư. Hãy mở link trong trình duyệt đã đăng nhập, hoặc dùng link công khai / Reel công khai.';
+  }
   const lastLine = rawErr
     .trim()
     .split('\n')
     .filter((l) => l.trim())
     .pop();
-  return lastLine || 'Không thể xử lý đường dẫn YouTube/TikTok này.';
+  return lastLine || 'Không thể xử lý đường dẫn YouTube, TikTok hoặc Facebook này.';
+}
+
+function isFacebookHost(host: string): boolean {
+  const h = host.toLowerCase();
+  if (h === 'fb.watch' || h.endsWith('.fb.watch')) return true;
+  if (h === 'fb.com' || h.endsWith('.fb.com')) return true;
+  return h.includes('facebook.com');
 }
 
 function getUserBinDir(): string {
@@ -544,14 +557,16 @@ function detectPlatform(url: string, extractorKey?: string): Platform {
   const key = (extractorKey || '').toLowerCase();
   if (key.includes('tiktok')) return 'tiktok';
   if (key.includes('youtube')) return 'youtube';
+  if (key.includes('facebook')) return 'facebook';
 
   try {
     const host = new URL(url).hostname.toLowerCase();
     if (host.includes('tiktok.com')) return 'tiktok';
     if (host.includes('youtube.com') || host.includes('youtu.be')) return 'youtube';
+    if (isFacebookHost(host)) return 'facebook';
   } catch {
-    // ignore malformed URL here; yt-dlp will validate
   }
+  if (/facebook\.com|fb\.watch|fb\.com/i.test(url)) return 'facebook';
   return 'other';
 }
 
@@ -695,16 +710,20 @@ export async function fetchVideoInfo(url: string): Promise<VideoInfo> {
             ? data.uploader.startsWith('@')
               ? data.uploader
               : `@${data.uploader}`
-            : data.uploader || data.channel || 'Unknown';
+            : data.uploader || data.channel || data.uploader_id || 'Unknown';
+
+        const defaultTitle =
+          platform === 'tiktok'
+            ? 'TikTok Video'
+            : platform === 'facebook'
+              ? 'Facebook Video'
+              : 'YouTube Video';
 
         const infoResult: VideoInfo = {
           id: data.id || crypto.randomUUID(),
           platform,
           isVertical,
-          title:
-            data.title ||
-            data.description ||
-            (platform === 'tiktok' ? 'TikTok Video' : 'YouTube Video'),
+          title: data.title || data.description || defaultTitle,
           uploader: uploaderName,
           duration,
           durationString: data.duration_string || formatDuration(duration),
@@ -715,7 +734,9 @@ export async function fetchVideoInfo(url: string): Promise<VideoInfo> {
               ? availableHeights
               : platform === 'tiktok'
                 ? [1080, 720, 576]
-                : [1080, 720, 480],
+                : platform === 'facebook'
+                  ? [1080, 720, 480, 360]
+                  : [1080, 720, 480],
           estimatedSizes,
         };
 

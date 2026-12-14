@@ -36,6 +36,13 @@ import type {
   VideoInfo,
 } from './types';
 
+function isFacebookHost(host: string): boolean {
+  const h = host.toLowerCase();
+  if (h === 'fb.watch' || h.endsWith('.fb.watch')) return true;
+  if (h === 'fb.com' || h.endsWith('.fb.com')) return true;
+  return h.includes('facebook.com');
+}
+
 function detectUrlPlatform(rawUrl: string): Platform | null {
   const trimmed = rawUrl.trim();
   if (!trimmed) return null;
@@ -43,9 +50,11 @@ function detectUrlPlatform(rawUrl: string): Platform | null {
     const host = new URL(trimmed).hostname.toLowerCase();
     if (host.includes('tiktok.com')) return 'tiktok';
     if (host.includes('youtube.com') || host.includes('youtu.be')) return 'youtube';
+    if (isFacebookHost(host)) return 'facebook';
   } catch {
     if (/tiktok\.com/i.test(trimmed)) return 'tiktok';
     if (/youtube\.com|youtu\.be/i.test(trimmed)) return 'youtube';
+    if (/facebook\.com|fb\.watch|fb\.com/i.test(trimmed)) return 'facebook';
   }
   return null;
 }
@@ -53,6 +62,7 @@ function detectUrlPlatform(rawUrl: string): Platform | null {
 function getPlatformLabel(platform: Platform): string {
   if (platform === 'tiktok') return 'TikTok';
   if (platform === 'youtube') return 'YouTube';
+  if (platform === 'facebook') return 'Facebook';
   return 'Media';
 }
 
@@ -222,7 +232,9 @@ export default function App() {
         setVideoQuality('best');
       }
     } catch (err) {
-      setAnalyzeError(cleanIpcError(err, 'Không thể phân tích đường dẫn YouTube/TikTok.'));
+      setAnalyzeError(
+        cleanIpcError(err, 'Không thể phân tích đường dẫn YouTube, TikTok hoặc Facebook.')
+      );
       setVideoInfo(null);
     } finally {
       setIsAnalyzing(false);
@@ -575,7 +587,7 @@ export default function App() {
                       ? 'has-clear'
                       : ''
                 }`}
-                placeholder="Dán link YouTube hoặc TikTok vào đây..."
+                placeholder="Dán link YouTube, TikTok hoặc Facebook vào đây..."
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
                 disabled={isAnalyzing}
@@ -625,6 +637,7 @@ export default function App() {
             <span>Hỗ trợ:</span>
             <span className="supported-pill platform-youtube">YouTube / Shorts</span>
             <span className="supported-pill platform-tiktok">TikTok (Không Watermark)</span>
+            <span className="supported-pill platform-facebook">Facebook / Reels</span>
           </div>
 
           {analyzeError && (
